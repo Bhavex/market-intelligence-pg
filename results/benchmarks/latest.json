@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-15",
+  "generated": "2026-11-22",
   "server_version": "17.12",
   "runs": 7,
   "measurements": [
@@ -10,29 +10,29 @@
         "SET LOCAL enable_bitmapscan = off",
         "SET LOCAL enable_indexonlyscan = off"
       ],
-      "warmup_ms": 30.389,
+      "warmup_ms": 57.834,
       "runs_ms": [
-        18.428,
-        18.675,
-        26.312,
-        19.693,
-        18.94,
-        18.616,
-        29.218
+        22.824,
+        18.686,
+        18.599,
+        22.459,
+        20.285,
+        18.26,
+        18.87
       ]
     },
     {
       "sql": "SELECT price_date, close FROM daily_prices WHERE ticker = 'INFY.NS' AND price_date >= CURRENT_DATE - 365",
       "setup": [],
-      "warmup_ms": 2.231,
+      "warmup_ms": 5.186,
       "runs_ms": [
-        0.159,
-        0.141,
-        0.147,
-        0.167,
-        0.156,
+        0.149,
+        0.153,
+        0.148,
         0.143,
-        0.164
+        0.15,
+        0.149,
+        0.152
       ]
     },
     {
@@ -42,57 +42,57 @@
         "SET LOCAL enable_bitmapscan = off",
         "SET LOCAL enable_indexonlyscan = off"
       ],
-      "warmup_ms": 116.145,
+      "warmup_ms": 121.996,
       "runs_ms": [
-        48.52,
-        48.975,
-        51.109,
-        48.662,
-        46.959,
-        48.87,
-        53.282
+        51.218,
+        48.772,
+        49.129,
+        53.488,
+        49.167,
+        47.331,
+        47.695
       ]
     },
     {
       "sql": "SELECT ticker, signal_date, anomaly_reason FROM signals WHERE is_anomaly AND signal_date >= CURRENT_DATE - 90",
       "setup": [],
-      "warmup_ms": 4.026,
+      "warmup_ms": 4.559,
       "runs_ms": [
-        0.51,
-        0.449,
-        0.44,
-        0.543,
-        0.457,
-        0.447,
-        0.437
+        0.588,
+        0.482,
+        0.468,
+        0.466,
+        0.505,
+        0.635,
+        0.46
       ]
     },
     {
       "sql": "SELECT * FROM v_sector_daily WHERE price_date >= CURRENT_DATE - 365",
       "setup": [],
-      "warmup_ms": 198.947,
+      "warmup_ms": 215.996,
       "runs_ms": [
-        187.374,
-        168.94,
-        170.475,
-        170.711,
-        166.48,
-        176.139,
-        184.397
+        166.988,
+        168.507,
+        171.559,
+        159.954,
+        169.359,
+        179.591,
+        163.574
       ]
     },
     {
       "sql": "SELECT * FROM mv_sector_daily WHERE price_date >= CURRENT_DATE - 365",
       "setup": [],
-      "warmup_ms": 6.109,
+      "warmup_ms": 5.271,
       "runs_ms": [
-        0.254,
-        0.303,
-        0.279,
-        0.26,
-        0.258,
-        0.262,
-        0.291
+        0.265,
+        0.267,
+        0.259,
+        0.251,
+        0.257,
+        0.267,
+        0.273
       ]
     },
     {
@@ -102,15 +102,15 @@
         "SET LOCAL enable_bitmapscan = off",
         "SET LOCAL enable_indexonlyscan = off"
       ],
-      "warmup_ms": 26.381,
+      "warmup_ms": 23.341,
       "runs_ms": [
-        23.687,
-        24.706,
-        24.657,
-        23.724,
-        23.555,
-        23.861,
-        23.809
+        23.197,
+        23.44,
+        23.532,
+        24.211,
+        24.19,
+        25.012,
+        24.211
       ]
     },
     {
@@ -120,29 +120,29 @@
         "SET LOCAL enable_bitmapscan = off",
         "SET LOCAL enable_indexonlyscan = off"
       ],
-      "warmup_ms": 6.485,
+      "warmup_ms": 6.449,
       "runs_ms": [
-        9.779,
-        7.195,
-        6.46,
-        6.465,
-        6.498,
-        6.555,
-        6.441
+        6.667,
+        6.654,
+        6.849,
+        6.743,
+        6.504,
+        6.676,
+        6.935
       ]
     },
     {
       "sql": "SELECT refresh_signals(CURRENT_DATE - 30)",
       "setup": [],
-      "warmup_ms": 9187.335,
+      "warmup_ms": 8779.3,
       "runs_ms": [
-        7109.308,
-        7182.333,
-        7179.78,
-        7121.013,
-        7323.358,
-        7137.256,
-        7113.725
+        7045.83,
+        7026.522,
+        7224.141,
+        7105.739,
+        7013.419,
+        7054.618,
+        7471.147
       ]
     }
   ]
