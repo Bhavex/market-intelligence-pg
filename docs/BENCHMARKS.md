@@ -1,13 +1,13 @@
 # Query performance benchmarks
 
-_Generated automatically by `src/benchmark.py` on 22 Nov 2026 (PostgreSQL 17.12 on Neon, free tier). Median of 7 runs after a warm-up; every run is wrapped in a rolled-back transaction._
+_Generated automatically by `src/benchmark.py` on 29 Nov 2026 (PostgreSQL 17.12 on Neon, free tier). Median of 7 runs after a warm-up; every run is wrapped in a rolled-back transaction._
 
 | Test | Before | After | Speed-up |
 |---|---|---|---|
-| B-tree index: one stock, last 12 months | Forced sequential scan: 18.87 ms | Primary-key index: 0.15 ms | **126.6×** |
-| Partial index: anomalies, last 90 days | Forced sequential scan: 49.13 ms | idx_signals_anomaly (partial): 0.48 ms | **101.9×** |
-| Materialized view: sector stats, last 12 months | Plain view (aggregates every time): 168.51 ms | Materialized view (precomputed): 0.27 ms | **635.9×** |
-| Partitioning: one year, average close per stock | Normal table (scans all years): 24.19 ms | Year-partitioned table (pruned to 1 of 13 partitions): 6.68 ms | **3.6×** |
+| B-tree index: one stock, last 12 months | Forced sequential scan: 19.29 ms | Primary-key index: 0.15 ms | **126.1×** |
+| Partial index: anomalies, last 90 days | Forced sequential scan: 48.63 ms | idx_signals_anomaly (partial): 0.49 ms | **100.1×** |
+| Materialized view: sector stats, last 12 months | Plain view (aggregates every time): 170.86 ms | Materialized view (precomputed): 0.28 ms | **616.8×** |
+| Partitioning: one year, average close per stock | Normal table (scans all years): 24.20 ms | Year-partitioned table (pruned to 1 of 13 partitions): 6.50 ms | **3.7×** |
 
 ## Query plans used
 
@@ -29,36 +29,36 @@ _Generated automatically by `src/benchmark.py` on 22 Nov 2026 (PostgreSQL 17.12 
 
 ## Signal engine
 
-`refresh_signals()` recomputes 30 days of signals for all stocks in **7055 ms** (window functions over ~400 days of look-back per stock).
+`refresh_signals()` recomputes 30 days of signals for all stocks in **6968 ms** (window functions over ~400 days of look-back per stock).
 
 ## Table sizes
 
 | Table | Rows (approx.) | Size on disk |
 |---|---|---|
-| `price_versions` | 233,336 | 94 MB |
-| `signals` | 213,652 | 77 MB |
-| `daily_prices` | 213,652 | 36 MB |
-| `price_observations` | 78,937 | 29 MB |
-| `quality_states` | 87,660 | 22 MB |
-| `reference_prices` | 43,324 | 10 MB |
-| `audit_log` | 8,511 | 6544 kB |
-| `fetch_log` | 7,560 | 5304 kB |
-| `alt_feed_prices` | 13,936 | 2656 kB |
-| `mv_sector_daily` | 14,677 | 2576 kB |
-| `price_selection` | 4,807 | 1472 kB |
-| `revision_captures` | 2,642 | 696 kB |
-| `revision_capture_coverage` | 1,944 | 328 kB |
-| `pipeline_runs` | 415 | 240 kB |
+| `price_versions` | 233,988 | 94 MB |
+| `signals` | 213,976 | 77 MB |
+| `daily_prices` | 213,976 | 36 MB |
+| `price_observations` | 97,159 | 36 MB |
+| `quality_states` | 88,361 | 22 MB |
+| `reference_prices` | 43,964 | 10 MB |
+| `fetch_log` | 10,828 | 7704 kB |
+| `audit_log` | 8,920 | 6864 kB |
+| `alt_feed_prices` | 14,256 | 2696 kB |
+| `mv_sector_daily` | 14,697 | 2584 kB |
+| `price_selection` | 5,459 | 1584 kB |
+| `revision_captures` | 3,931 | 968 kB |
+| `revision_capture_coverage` | 2,754 | 448 kB |
+| `pipeline_runs` | 483 | 248 kB |
 | `reconciliation_results` | 405 | 232 kB |
 | `fragility_results` | 827 | 200 kB |
-| `reference_fetch_log` | 548 | 160 kB |
+| `reference_fetch_log` | 556 | 160 kB |
+| `run_lease_log` | 478 | 152 kB |
+| `fundamentals` | 592 | 144 kB |
 | `model_runs` | 122 | 136 kB |
-| `fundamentals` | 511 | 128 kB |
-| `run_lease_log` | 341 | 120 kB |
 | `companies` | 82 | 104 kB |
+| `instrument_symbols` | 163 | 80 kB |
 | `sectors` | 22 | 80 kB |
 | `backtest_sensitivity` | 170 | 80 kB |
-| `instrument_symbols` | 163 | 80 kB |
 | `universe_membership` | 82 | 72 kB |
 | `run_leases` | 1 | 56 kB |
 | `fetch_settings` | 2 | 48 kB |
