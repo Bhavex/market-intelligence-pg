@@ -99,3 +99,7 @@ def test_report_lists_non_basis_disagreements_and_changes():
     assert f"#### Disagreements other than a split or bonus basis (all {len(other)})" in text
     assert "#### Stock-days whose result changed between checks (1)" in text
     assert "| 2026-11-03 | A.NS | 2026-11-04 15:00 | last_traded_not_close | 101.00 |" in text
+    assert "| stored from |" in text and "| not checked |" in text
+    r = other.iloc[0]
+    a["stored_from"] = {(r["ticker"], r["trade_date"].date()): "1h"}
+    assert f"| {r['diff_pct']:+.3f}% | 1h |" in RR.markdown(a)

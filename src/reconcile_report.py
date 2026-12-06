@@ -18,6 +18,12 @@ WHERE ticker IS NOT NULL AND classification NOT IN ('missing_in_yahoo', 'missing
               WHERE o.ticker = r.ticker AND o.trade_date = r.trade_date AND o.recon_id <> r.recon_id)
 ORDER BY ticker, trade_date, reconciled_at, recon_id
 """
+SOURCE_SQL = """
+SELECT p.ticker, p.price_date AS trade_date, COALESCE(s.interval, 'unknown') AS stored_from
+FROM daily_prices p
+LEFT JOIN fetch_settings s ON s.settings_id = p.settings_id
+JOIN unnest(%(tickers)s::text[], %(dates)s::date[]) AS k(ticker, d) ON k.ticker = p.ticker AND k.d = p.price_date
+"""
 BASIS = "split_or_bonus_basis"
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -149,11 +155,13 @@ def markdown(a: dict, limit: int = 15) -> str:
     if other.empty:
         lines += ["- None."]
     else:
-        lines += ["| date | ticker | category | Yahoo | NSE close | NSE last | diff ₹ | diff % |",
-                  "|---|---|---|---|---|---|---|---|"]
+        src = a.get("stored_from") or {}
+        lines += ["| date | ticker | category | Yahoo | NSE close | NSE last | diff ₹ | diff % | stored from |",
+                  "|---|---|---|---|---|---|---|---|---|"]
         for r in other.itertuples():
             lines.append(f"| {r.trade_date.date()} | {r.ticker} | {r.classification} | {r.yahoo_close:,.2f} | "
-                         f"{r.bhav_close:,.2f} | {r.bhav_last:,.2f} | {r.diff_rs:+,.2f} | {r.diff_pct:+.3f}% |")
+                         f"{r.bhav_close:,.2f} | {r.bhav_last:,.2f} | {r.diff_rs:+,.2f} | {r.diff_pct:+.3f}% | "
+                         f"{src.get((r.ticker, r.trade_date.date()), 'not checked')} |")
     ch = a.get("changes")
     if ch is not None:
         lines += ["", f"#### Stock-days whose result changed between checks ({len(ch)})", ""]
@@ -181,9 +189,14 @@ def main(argv=None):
         df = pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
         cur = conn.execute(HISTORY_SQL)
         hist = pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
-    a = analyse(df)
-    if a.get("pairs"):
-        a["changes"] = classification_changes(hist)
+        a = analyse(df)
+        if a.get("pairs"):
+            a["changes"] = classification_changes(hist)
+            other = a["rows"][a["rows"]["classification"] != BASIS]
+            if not other.empty:
+                cur = conn.execute(SOURCE_SQL, {"tickers": list(other["ticker"]),
+                                                "dates": [d.date() for d in other["trade_date"]]})
+                a["stored_from"] = {(t, d): f for t, d, f in cur.fetchall()}
     text = markdown(a, args.limit)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
