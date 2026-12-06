@@ -31,7 +31,7 @@ Vellore Institute of Technology, Vellore, India\\
 \end{center}
 
 \begin{abstract}
-Free end-of-day prices from Yahoo Finance are the usual input to student, hobbyist and much academic work on Indian equities. They are typically downloaded once and treated as fixed, although the vendor revises values after first publication, re-adjusts history for corporate actions and occasionally serves a value that is not the exchange's official close. We build an open PostgreSQL database that records, for 81 stocks listed on the National Stock Exchange of India (NSE), every value the vendor served, when it was served and from which request; every change in the value selected for use; and every data-quality decision at the time it was made. A daily prospective re-fetch measures how often values change after first publication, separating corrections of traded prices from expected re-adjustments, and a reconciliation against NSE's own daily files classifies each disagreement. We then ask whether four conclusions drawn from the same data survive alternative histories (first print, revised, exchange closes, quality-masked, dated universe), using decision rules fixed before the comparison. \pending{Revision rates by kind and age, the disagreement rate over 250 sessions, the measured precision of the quality flags, and which conclusions change.} A five-session pilot found 8 of 405 stock-days (2.0\%) on which the vendor's close differed from NSE's official close.
+Free end-of-day prices from Yahoo Finance are the usual input to student, hobbyist and much academic work on Indian equities. They are typically downloaded once and treated as fixed, although the vendor revises values after first publication, re-adjusts history for corporate actions and occasionally serves a value that is not the exchange's official close. We build an open PostgreSQL database that records, for 81 stocks listed on the National Stock Exchange of India (NSE), every value the vendor served, when it was served and from which request; every change in the value selected for use; and every data-quality decision at the time it was made. A daily prospective re-fetch measures how often values change after first publication, separating corrections of traded prices from expected re-adjustments, and a reconciliation against NSE's own daily files classifies each disagreement. We then ask whether four conclusions drawn from the same data survive alternative histories (first print, revised, exchange closes, quality-masked, dated universe), using decision rules fixed before the comparison. Over 249 sessions and 20,089 stock-days, 97.95\% of the vendor's closes match NSE's official close; 1.98\% differ by an exact split or bonus ratio, because the vendor's history is adjusted for corporate actions and the exchange file is not; and 0.07\% are other disagreements, 8 of them on a single session. \pending{Revision rates by kind and age, the measured precision of the quality flags, and which conclusions change.}
 \end{abstract}
 
 \section{Introduction}
@@ -142,7 +142,7 @@ Rows that break hard rules, such as a non-positive price or a high below the low
 Each weekday since 5 November 2026, a job re-fetches the last ten sessions of every stock and one calendar month of older history, rotating through the archive, and records every difference from the stored value without modifying it. Differences are of three kinds. A session can appear in the feed after it was stored, or a stored session can vanish from it; these are coverage events and are not counted as revisions. Otherwise a field's value has changed. Because the adjusted close of every earlier session is re-based after each dividend, a raw count of changed values would be dominated by expected re-adjustments. Each changed stock-day is therefore counted once, in the first class that applies: a correction of the open, high, low or close; a change in volume only; a change in the adjusted close only; or a change in the adjusted close and volume with prices unchanged. Only the first class is treated as a correction of a traded price.
 
 \paragraph{Reconciliation with the exchange.}
-For each session, the vendor's close is matched with the bhavcopy on stock and date. A pair matches when the two closes differ by at most the larger of \rupee0.05 and one basis point of the close. A disagreement is classified, in order, as the vendor storing the last traded price instead of the official close; the previous session's close; a close that, multiplied by one of a fixed list of split and bonus ratios, equals the official close to within 0.5\%; a value within the day's range that is neither the close nor the last price; a value with no explanation; or a stock-day missing from one of the two sources.
+For each session, the close stored in the database is matched with the bhavcopy on stock and date. Because the daily load rewrites the last five sessions, the stored close is the vendor's value as served at least five sessions after the trading day; a later correction by the vendor appears in the revision capture, not here. A pair matches when the two closes differ by at most the larger of \rupee0.05 and one basis point of the close. A disagreement is classified, in order, as the vendor storing the last traded price instead of the official close; the previous session's close; a close that, multiplied by one of a fixed list of split and bonus ratios, equals the official close to within 0.5\%; a value within the day's range that is neither the close nor the last price; a value with no explanation; or a stock-day missing from one of the two sources.
 
 \paragraph{Session coverage.}
 Expected stock-sessions are built from the trading calendar and dated membership. Each is classified as present, a holiday, suspended, not yet published, a failed fetch or missing, so that every rate has an explicit denominator.
@@ -195,10 +195,37 @@ Prospective capture began on 5 November 2026 and is planned to run for eight wee
 
 \pending{Revision capture over the eight weeks: stock-days rechecked; changed stock-days in each class with Wilson intervals; rates by field, by age of data and by stock; time from session to first detected change; size of changes in rupees and percent; coverage events.}
 
-\pending{Reconciliation over 250 sessions: disagreement rate in each class, before and after 3 August 2026, with Wilson intervals; the stocks and dates that disagree and whether the disagreement persists after revision capture.}
+\paragraph{Reconciliation.}
+On 7 December 2026 the stored closes were reconciled with NSE's files for the most recent 250 sessions; 249 had files, from 1 December 2025 to 4 December 2026, giving 20,089 stock-days for the 81 stocks. Table~\ref{tab:reconciliation} gives the result. Of the stock-days, 19,677 matched (97.95\%, Wilson 95\% interval 97.74\% to 98.14\%).
+
+\begin{table}[t]
+\centering
+\small
+\caption{Reconciliation of stored vendor closes with NSE's official closes, 1 December 2025 to 4 December 2026.}
+\label{tab:reconciliation}
+\begin{tabularx}{\linewidth}{@{}Xrr@{}}
+\toprule
+Class & Stock-days & Share \\
+\midrule
+Match & 19,677 & 97.95\% \\
+Split or bonus basis (five stocks) & 398 & 1.98\% \\
+Value within the day's range, not the close & 7 & 0.03\% \\
+Last traded price instead of the official close & 4 & 0.02\% \\
+Unexplained & 3 & 0.01\% \\
+\midrule
+Total & 20,089 & 100\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The 398 basis differences come from five stocks (BRIGADE 132, CUB 129, TRENT 101, KOTAKBANK 31 and TECHM 5 stock-days). In each, the vendor's close times a split or bonus ratio (2, 4/3, 3/2 or 5) equals the official close on the sessions before the corporate action. They are the expected consequence of comparing an adjusted series with an unadjusted one, not errors, and they are excluded from the disagreement rate below.
+
+Of the 19,691 stock-days on a comparable basis, 14 disagree (0.071\%, interval 0.042\% to 0.119\%). Six are OLAELEC on six consecutive sessions from 5 to 12 October 2026, at a constant $-1.802\%$ from the official close, which points to an adjustment factor (for example a rights issue) that the classifier does not recognise; they are split between the unexplained and within-range classes only by where the scaled value falls. The other eight all fall on one session, 4 November 2026: 8 of the 81 stocks that day (9.9\%, interval 5.1\% to 18.3\%), four storing the last traded price and four a value inside the day's range. Each of the eight was stored from a daily bar, not from the hourly fallback, and was rewritten by each daily load while 4 November remained among the five most recent sessions, so the vendor served the same value on each of those re-fetches; a re-check on 7 December found the same eight disagreements. \pending{Whether the vendor serves these values today, from the revision capture.}
+
+Before NSE introduced its closing auction on 3 August 2026, none of the 12,811 comparable stock-days disagreed (upper 95\% bound 0.030\%); from that date, 14 of 6,880 did (0.203\%, interval 0.121\% to 0.341\%). All 14 lie in two clusters, one a probable corporate-action adjustment, so this difference is not evidence that the auction itself causes disagreement. \pending{Repeat as more sessions accumulate.}
 
 \paragraph{Pilot.}
-A first reconciliation on 4 November 2026 covered five sessions (29 October to 4 November 2026) for all 81 stocks, 405 stock-days in all. All five NSE files downloaded from a cloud runner. Of the 405 stock-days, 397 matched; in 4 the vendor had stored the last traded price instead of the official close, and in 4 it had stored a value within the day's range that was neither. That is 8 disagreements, 2.0\% (Wilson 95\% interval 1.0\% to 3.9\%). The pilot was run about ten hours after the last session closed, so a disagreement on that session may be a value that was not yet final when it was fetched rather than a lasting error. It shows that the method runs end to end, not how often the vendor is wrong.
+A first reconciliation on 4 November 2026 covered five sessions (29 October to 4 November 2026) for all 81 stocks, 405 stock-days in all. Of these, 397 matched and 8 disagreed (2.0\%, Wilson 95\% interval 1.0\% to 3.9\%). All eight were on 4 November, the session that had closed about ten hours earlier, and they are the eight that the full reconciliation above still finds on that date. The pilot rate is therefore a property of one session, not of the vendor in general.
 
 \subsection{RQ2: detection}
 
@@ -222,7 +249,7 @@ The quality rules are heuristics, so RQ2 measures them instead of assuming them.
 The prospective capture runs in the evening after the day's loads. A change in the latest session's volume between the load and the capture may be the vendor's consolidation of the day's trades rather than a correction; it is reported in its own class and not counted as a correction of a traded price.
 
 \paragraph{Gaps in the evidence.}
-The weekly full-history re-download did not complete between 8 November and 6 December 2026: it wrote one observation per database round trip and ran out of time. The defect was fixed on 7 December 2026. The daily prospective capture was not affected. Any result that uses the weekly scan reports this gap.
+The weekly full-history re-download did not complete between 8 November and 6 December 2026: it wrote one observation per database round trip and ran out of time. A corrected version completed the full scan on 7 December 2026. The daily prospective capture was not affected. Any result that uses the weekly scan reports this gap.
 
 \paragraph{Construct.}
 A ``real'' error is judged by people against the evidence available to them, and some rows will remain unknown. Every rate is reported with its number of unknowns. The reference price itself changes definition on 3 August 2026 (Section~\ref{sec:data}).
