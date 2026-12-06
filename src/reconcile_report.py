@@ -18,9 +18,14 @@ def binom_tail(k: int, n: int, p: float) -> float:
         return 1.0
     if p <= 0:
         return 0.0
-    if p >= 1:
+    if p >= 1 or n <= 0:
         return 1.0
-    return float(min(1.0, sum(math.comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k, n + 1))))
+    if k > n:
+        return 0.0
+    lp, lq, ln = math.log(p), math.log1p(-p), math.lgamma(n + 1)
+    logs = [ln - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq for i in range(k, n + 1)]
+    top = max(logs)
+    return float(min(1.0, math.exp(top) * math.fsum(math.exp(x - top) for x in logs)))
 
 
 def prepare(df: pd.DataFrame) -> pd.DataFrame:

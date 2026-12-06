@@ -1,3 +1,4 @@
+import math
 from datetime import date, timedelta
 
 import pandas as pd
@@ -26,6 +27,21 @@ def test_binomial_tail_by_hand():
     assert RR.binom_tail(0, 5, 0.1) == 1.0
     assert RR.binom_tail(5, 5, 0.5) == pytest.approx(1 / 32)
     assert RR.binom_tail(1, 2, 0.5) == pytest.approx(0.75)
+
+
+@pytest.mark.parametrize("k,n,p", [(40, 1620, 0.02), (3, 81, 0.02), (60, 2000, 0.04)])
+def test_binomial_tail_matches_exact_arithmetic_for_large_samples(k, n, p):
+    from fractions import Fraction
+    q = Fraction(p).limit_denominator(10 ** 9)
+    exact = sum(Fraction(math.comb(n, i)) * q ** i * (1 - q) ** (n - i) for i in range(k, n + 1))
+    assert RR.binom_tail(k, n, float(q)) == pytest.approx(float(exact), rel=1e-9)
+
+
+def test_binomial_tail_edges():
+    assert RR.binom_tail(6, 5, 0.5) == 0.0
+    assert RR.binom_tail(3, 0, 0.5) == 1.0
+    assert 0.0 < RR.binom_tail(900, 20250, 0.04) < 1.0
+    assert RR.binom_tail(810, 20250, 0.04) > RR.binom_tail(900, 20250, 0.04)
 
 
 def test_rates_sizes_and_clustering():
