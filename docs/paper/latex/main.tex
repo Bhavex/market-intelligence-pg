@@ -1,0 +1,250 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[round,authoryear]{natbib}
+\usepackage{xspace}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\nrf}{\textsuperscript{\dag}\xspace}
+\newcommand{\pending}[1]{\textcolor{orange!75!black}{[\textit{#1}]}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\rupee}{Rs~}
+
+\title{When Free Market Data Is Wrong or Revised, Which Research Conclusions Change?\\[4pt]
+\large A Point-in-Time Database for NSE End-of-Day Prices}
+\author{Bhavishya Puri\\
+Vellore Institute of Technology, Vellore, India\\
+\texttt{bhavishya.a@vitstudent.ac.in}}
+\date{Draft, 7 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{center}
+\fbox{\parbox{0.92\linewidth}{\small\textbf{Draft notes.} Text in \pending{orange brackets} marks results that do not exist yet; no number is written there until it has been measured. A dagger\nrf{} after a citation marks a source the author has not yet read in full; every such source must be read before submission, and the claims attached to it checked against the paper itself. Every cited DOI has been resolved and checked for retractions and corrections.}}
+\end{center}
+
+\begin{abstract}
+Free end-of-day prices from Yahoo Finance are the usual input to student, hobbyist and much academic work on Indian equities. They are typically downloaded once and treated as fixed, although the vendor revises values after first publication, re-adjusts history for corporate actions and occasionally serves a value that is not the exchange's official close. We build an open PostgreSQL database that records, for 81 stocks listed on the National Stock Exchange of India (NSE), every value the vendor served, when it was served and from which request; every change in the value selected for use; and every data-quality decision at the time it was made. A daily prospective re-fetch measures how often values change after first publication, separating corrections of traded prices from expected re-adjustments, and a reconciliation against NSE's own daily files classifies each disagreement. We then ask whether four conclusions drawn from the same data survive alternative histories (first print, revised, exchange closes, quality-masked, dated universe), using decision rules fixed before the comparison. \pending{Revision rates by kind and age, the disagreement rate over 250 sessions, the measured precision of the quality flags, and which conclusions change.} A five-session pilot found 8 of 405 stock-days (2.0\%) on which the vendor's close differed from NSE's official close.
+\end{abstract}
+
+\section{Introduction}
+
+Research on financial data usually treats a downloaded price history as a fixed object. For the commercial databases on which most published finance research rests, it has long been known that this assumption fails: error rates in CRSP and Compustat were measured in the 1970s \citep{rosenberg1974}\nrf, Datastream's individual equity returns need cleaning before use \citep{ince2006}\nrf, historical analyst recommendations in I/B/E/S were altered after the fact \citep{ljungqvist2009}\nrf, and Compustat's periodic re-standardisation changes historical financial statement items \citep{lyle2025}\nrf. Macroeconomists address the same problem by keeping every vintage of a series \citep{croushore2001}\nrf.
+
+Free end-of-day data has received far less attention. Yahoo Finance, reached through the \code{yfinance} library, is the default source for many student projects, teaching material and early-stage research on Indian equities. Its maintainers document repairs for missing dividend and split adjustments and for prices wrong by a factor of 100 \citep{yfinancerepair}\nrf. A search on 7 December 2026 found no peer-reviewed study that measures how often free end-of-day prices for Indian equities are revised or disagree with the exchange, and none that asks whether conclusions drawn from such data survive those errors. \pending{Repeat this search before submission and cite anything it finds.}
+
+This paper asks one question.
+
+\begin{quote}
+\textbf{RQ.} When free market data is wrong or revised, which research conclusions change?
+\end{quote}
+
+It breaks into four sub-questions.
+
+\begin{description}[leftmargin=1.2cm,style=nextline]
+\item[RQ1] \emph{The error process.} How often, by how much and for which rows do values change after first publication? How often does the vendor disagree with NSE's daily file, and in which way?
+\item[RQ2] \emph{Detection.} How accurate are the pipeline's quality flags, measured as precision, false-rejection rate and miss rate against two independent human labellers?
+\item[RQ3] \emph{Conclusions.} Do four conclusions drawn from the data (Section~\ref{sec:design}) survive alternative histories, under decision rules stated before the comparison?
+\item[RQ4] \emph{The system.} Which database features make RQ1--RQ3 answerable at all?
+\end{description}
+
+The paper makes four contributions, each stated as a claim that the evaluation tests rather than assumes. First, an open PostgreSQL design and implementation that records what was known, when and from which request. Second, prospective measurements of revision and disagreement rates for NSE stocks served by a free vendor. Third, a sensitivity analysis of a small set of common backtest conclusions to the measured errors. Fourth, a labelled adjudication sample with inter-rater agreement. The paper does not claim that free data is unusable, that any trading strategy is profitable, or that its error rates hold outside the stocks and period it measures.
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Data quality and validation.}
+Data quality is multi-dimensional: accuracy is one dimension among several that data consumers care about \citep{wang1996}\nrf, and methodologies for assessing and improving quality have been surveyed at length \citep{batini2009}\nrf. Recent systems make validation declarative and automatic, for example by expressing checks as unit tests for data computed over large datasets \citep{schelter2018}\nrf, and production machine-learning pipelines treat validation as one stage of a managed data life cycle \citep{polyzotis2018}\nrf. We borrow declarative checks and the separation of accuracy from timeliness. We differ in that every check is versioned and each decision is stored with the time it was made, so that a later query can ask which rows were considered valid on a given date.
+
+\paragraph{Error detection and repair.}
+Benchmark studies show that no single error detector finds most real errors \citep{abedjan2016}\nrf. Repair methods combine integrity constraints with statistics, from holistic treatment of constraint violations \citep{chu2013}\nrf to probabilistic inference \citep{rekatsinas2017}\nrf; a book-length treatment is \citet{ilyas2019}\nrf. A different line avoids repair and returns only answers that hold in every minimal repair \citep{arenas1999}\nrf. For backtesting, an automatic repair is risky: a repair that uses information which arrived later leaks the future into the past. Our design therefore never repairs in place. A correction is appended as a new observation and the backtest uses the decision known at the time, which is closer in spirit to consistent query answering than to repair.
+
+\paragraph{Temporal databases and provenance.}
+Temporal databases separate valid time from transaction time \citep{jensen1999}\nrf; \citet{snodgrass1999}\nrf shows how to build time-oriented applications in standard SQL, and SQL:2011 added system-versioned and application-time tables to the standard \citep{kulkarni2012}\nrf. Provenance research distinguishes why and where a value came from \citep{buneman2001}\nrf and gives an algebra for annotating query results \citep{green2007}\nrf. PostgreSQL does not implement SQL:2011 system versioning, so our transaction-time history is built from ordinary tables and triggers. The question we need it to answer is the transaction-time one: what would the database have returned on date $D$? Unlike most temporal applications, the history we keep is of a vendor feed outside our control, and as-of queries cover quality decisions and universe membership as well as values.
+
+\paragraph{Errors, revisions and survivorship in financial data.}
+Beyond the error and revision studies above, survivorship bias \citep{brown1992}\nrf, missing delisting returns \citep{shumway1997}\nrf and the construction of equal-weighted indices \citep{canina1998}\nrf can each change research conclusions on their own. Our setting differs in three ways: free rather than commercial data, an emerging market, and prospective capture of each value as it is served rather than a comparison of two vintages after the fact.
+
+\paragraph{Backtest overfitting and inference on performance.}
+Testing many strategy variants on one history inflates apparent performance. Tests of data snooping \citep{white2000,hansen2005}\nrf, the sampling distribution of the Sharpe ratio \citep{lo2002}\nrf and robust tests of Sharpe-ratio differences \citep{ledoit2008}\nrf address this, as do the probabilistic and deflated Sharpe ratios \citep{bailey2012,bailey2014dsr}\nrf and the probability of backtest overfitting \citep{bailey2017pbo}\nrf. Large replication studies find that many published anomalies do not survive stricter testing \citep{harvey2016,hou2020}\nrf. We borrow a trial registry, a held-out final period, the block bootstrap \citep{kunsch1989,politis1994}\nrf and the deflated Sharpe ratio. We add data error as a further source of false discovery, alongside parameter search.
+
+\begin{table}[t]
+\centering
+\small
+\caption{How this work relates to each line of prior work.}
+\label{tab:positioning}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Area & Typical prior work & This work \\
+\midrule
+Validation & Batch checks with a pass or fail verdict & In-database constraints and timestamped, append-only quality states \\
+Repair & In-place repair of detected errors & No repair; corrections are appended and chosen at query time \\
+Temporal & SQL:2011 or dedicated temporal engines & Transaction-time history of an external feed in plain PostgreSQL \\
+Financial data errors & Commercial databases, two vintages compared after the fact & Free data, an emerging market, prospective capture \\
+Overfitting & Corrections for parameter search & Data error treated as a second source of false discovery \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Data and Provenance}
+\label{sec:data}
+
+\paragraph{Universe.}
+The database holds daily prices for 81 NSE stocks. The project's dashboard uses 25 large caps in five sectors (information technology, banking, automobiles, pharmaceuticals and consumer goods). The research universe adds every NIFTY~50 member, which brings the large caps to 56, and 25 stocks from the NIFTY Smallcap~100. In early November 2026 the database held 212,507 price rows for the 81 stocks, from 1 January 2015 or each stock's first available session. The research universe is today's index membership plus a frozen small-cap sample, so it is not free of survivorship bias; only the 25-stock dashboard universe has dated membership.
+
+\paragraph{Sources.}
+Table~\ref{tab:sources} lists the sources and how each is stored. The vendor feed is Yahoo Finance through \code{yfinance} 1.8.0, whose version is pinned and recorded with every request. Yahoo serves a close adjusted for splits and an adjusted close that is also adjusted for dividends. NSE publishes a daily file of official prices for every listed security (the bhavcopy, in its legacy and UDiFF formats).
+
+\begin{table}[t]
+\centering
+\small
+\caption{Data sources and how each is stored.}
+\label{tab:sources}
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+\toprule
+Source & Stored as & Point-in-time since \\
+\midrule
+Yahoo Finance daily bars & Request ledger (settings and hash of the response), every distinct value observed, selected prices & Early November 2026 \\
+Yahoo Finance hourly bars & Fallback rows for sessions missing from the daily series, insert-only & Early November 2026 \\
+NSE bhavcopy & Hash of the raw file; classified comparison with the vendor & First reconciliation, 4 November 2026 \\
+NSE holiday list & Trading calendar & 2026 only; earlier holidays inferred \\
+Universe membership & Dated membership of the dashboard universe & Seeded from database evidence \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Loading.}
+A scheduled job loads the latest session three times on each trading day (17:10 and 20:10 IST, and a final check at 07:10 IST the next morning), re-writes the last five sessions on each run, and never stores a session before 16:30 IST, one hour after the close. A value that later changes is versioned rather than overwritten, so the selected price on any past date can be queried as it was known.
+
+\paragraph{What is not point-in-time.}
+Values loaded before the lineage tables were deployed in early November 2026 carry no record of when they were first served. The version history of selected prices begins in October 2026; history before that is a one-time seed. The research universe's membership is not dated. Each of these limits the alternative histories of Section~\ref{sec:design} and is reported with every result that depends on it.
+
+\paragraph{A change in the meaning of ``close''.}
+Until 2 August 2026, NSE determined the closing price of every equity from the volume-weighted average price of trades in the last thirty minutes of continuous trading, so the official close generally differs from the last traded price. From 3 August 2026, stocks in the futures and options segment close through a closing auction session, while other stocks keep the thirty-minute average \citep{sebi2026cas}\nrf. Most of the 81 stocks trade in that segment. The definition of the reference price therefore changes inside the sample, and every reconciliation result is reported separately before and after that date.
+
+\section{System and Method}
+\label{sec:method}
+
+\paragraph{Request ledger and observations.}
+Every request to the vendor is logged with its settings, the library version and a hash of the canonical response. Every distinct value served for a stock-day is appended to an observation table, keyed to the request that produced it; a value identical to the latest observation is not appended again. A trigger appends every change of the selected price to a version table. Nothing in these tables is updated or deleted by the pipeline.
+
+\paragraph{Validation and quality states.}
+Rows that break hard rules, such as a non-positive price or a high below the low, are rejected at ingest and stored with the reason. A move of more than 20\% from the last unflagged session marks a row as suspect. Later runs append state transitions using only the evidence then available: the move reversed in the next session, persisted, was re-confirmed by a later fetch, or the value itself was revised. The current state of a row is the latest transition, and the state on any past date is the latest transition recorded before it.
+
+\paragraph{Prospective revision capture.}
+Each weekday since 5 November 2026, a job re-fetches the last ten sessions of every stock and one calendar month of older history, rotating through the archive, and records every difference from the stored value without modifying it. Differences are of three kinds. A session can appear in the feed after it was stored, or a stored session can vanish from it; these are coverage events and are not counted as revisions. Otherwise a field's value has changed. Because the adjusted close of every earlier session is re-based after each dividend, a raw count of changed values would be dominated by expected re-adjustments. Each changed stock-day is therefore counted once, in the first class that applies: a correction of the open, high, low or close; a change in volume only; a change in the adjusted close only; or a change in the adjusted close and volume with prices unchanged. Only the first class is treated as a correction of a traded price.
+
+\paragraph{Reconciliation with the exchange.}
+For each session, the vendor's close is matched with the bhavcopy on stock and date. A pair matches when the two closes differ by at most the larger of \rupee0.05 and one basis point of the close. A disagreement is classified, in order, as the vendor storing the last traded price instead of the official close; the previous session's close; a close that, multiplied by one of a fixed list of split and bonus ratios, equals the official close to within 0.5\%; a value within the day's range that is neither the close nor the last price; a value with no explanation; or a stock-day missing from one of the two sources.
+
+\paragraph{Session coverage.}
+Expected stock-sessions are built from the trading calendar and dated membership. Each is classified as present, a holiday, suspended, not yet published, a failed fetch or missing, so that every rate has an explicit denominator.
+
+\paragraph{Run safety.}
+All jobs that write prices share one queue, and a database lease with a heartbeat and a fencing token keeps two runs from writing at once. A detector closes runs that stopped without finishing. Crash tests check that killing a run loses and duplicates nothing.
+
+\paragraph{Adjudication.}
+A stratified sample of flagged and unflagged rows (200 of each by default), spread across stocks, years, flag reasons and discrepancy sizes, is labelled independently and blind by two people against the evidence stored for each row. Disagreements are resolved in a third file. Agreement is reported as Cohen's $\kappa$ \citep{cohen1960}\nrf and each rate with a Wilson 95\% interval \citep{wilson1927}\nrf.
+
+\paragraph{Backtests.}
+The backtest ledger holds shares and cash, executes in the session after the signal, pays costs from cash and handles splits, bonuses and dividends on the declared price basis; it is checked against hand-calculated fixtures. Costs are modelled at zero, at a realistic 11.2 basis points one way (zero-brokerage NSE delivery: securities transaction tax, stamp duty, exchange and regulator fees and goods and services tax) and at a high 41.2 basis points that adds 30 basis points for spread and impact. Intervals come from a moving-block bootstrap with 21-session blocks and 2,000 draws \citep{kunsch1989}\nrf. Every evaluation is appended to a trial registry, the last three years are held out from all parameter choices, and the deflated Sharpe ratio \citep{bailey2014dsr}\nrf is computed over every registered trial.
+
+\section{Experimental Design}
+\label{sec:design}
+
+\paragraph{Conclusions under test.}
+Table~\ref{tab:conclusions} lists the four conclusions. The two backtest results come from a run on the production data covering 4 May 2015 to 4 November 2026. That run predates the lineage, quality-state and registry code, so its numbers are a baseline to be re-run under the design below, not findings of this paper.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Conclusions under test and their baseline values.}
+\label{tab:conclusions}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+& Conclusion & Baseline (4 May 2015 -- 4 Nov 2026) \\
+\midrule
+C1 & Top-five momentum and sector rotation do not beat equal-weight buy-and-hold after costs & 9.6\% and 10.2\% CAGR against 12.5\% \\
+C2 & Monthly rebalanced equal weight beats buy-and-hold & 14.0\% CAGR, Sharpe ratio 0.98, against 12.5\% and 0.89 \\
+C3 & Daily signals (trend, anomaly, 52-week breakout, RSI zone) flip on a measurable share of days when one price is wrong & \pending{flip rates from the fragility study} \\
+C4 & The daily ranking of sectors by strength & \pending{baseline rankings} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Alternative histories.}
+Each conclusion is recomputed on six histories: (a) first-print values, as the observation table held them one day after each session; (b) the values as revised today; (c) NSE's official closes, where available; (d) the history with suspect and rejected rows removed as known at each decision; (e) today's universe against the dated universe; and (f) histories with errors simulated at the rates measured in RQ1.
+
+\paragraph{Decision rules.}
+A conclusion counts as changed under the following rules, fixed before any comparison is run. For C1 and C2: the sign of the excess CAGR over buy-and-hold flips, or the Sharpe-ratio ranking against buy-and-hold flips. For C3: the confidence interval of a signal's flip rate excludes its baseline rate. For C4: the Spearman rank correlation with the baseline ranking falls below 0.8.
+
+\paragraph{Timeline.}
+Prospective capture began on 5 November 2026 and is planned to run for eight weeks, to the end of December 2026. The 250-session reconciliation began on 7 December 2026. The adjudication sample is labelled once the capture period ends. Every look at the held-out period is recorded.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{RQ1: the error process}
+
+\pending{Revision capture over the eight weeks: stock-days rechecked; changed stock-days in each class with Wilson intervals; rates by field, by age of data and by stock; time from session to first detected change; size of changes in rupees and percent; coverage events.}
+
+\pending{Reconciliation over 250 sessions: disagreement rate in each class, before and after 3 August 2026, with Wilson intervals; the stocks and dates that disagree and whether the disagreement persists after revision capture.}
+
+\paragraph{Pilot.}
+A first reconciliation on 4 November 2026 covered five sessions (29 October to 4 November 2026) for all 81 stocks, 405 stock-days in all. All five NSE files downloaded from a cloud runner. Of the 405 stock-days, 397 matched; in 4 the vendor had stored the last traded price instead of the official close, and in 4 it had stored a value within the day's range that was neither. That is 8 disagreements, 2.0\% (Wilson 95\% interval 1.0\% to 3.9\%). The pilot was run about ten hours after the last session closed, so a disagreement on that session may be a value that was not yet final when it was fetched rather than a lasting error. It shows that the method runs end to end, not how often the vendor is wrong.
+
+\subsection{RQ2: detection}
+
+\pending{Precision, false-rejection rate and miss rate of the quality flags against the adjudicated labels, with Wilson intervals and stratum-weighted rates; Cohen's $\kappa$ between the two labellers; the number of rows left as unknown.}
+
+\subsection{RQ3: which conclusions change}
+
+\pending{For each of C1--C4 and each history (a)--(f): the value, its bootstrap interval, and whether the decision rule says the conclusion changed.}
+
+\subsection{RQ4: what the system made possible}
+
+\pending{Which results above needed each feature: the observation table, the version history, as-of quality states, dated membership, the request ledger, run leases and session coverage; runs closed by the stale-run detector; lease overlaps, which must be zero.}
+
+\section{Threats to Validity}
+\label{sec:threats}
+
+\paragraph{Internal.}
+The quality rules are heuristics, so RQ2 measures them instead of assuming them. Labellers can see that evidence is missing for rejected rows that were never stored. Dividends are credited on the ex-date in the backtest ledger, not on the payment date. Holidays before 2026 are inferred from the absence of any price row.
+
+\paragraph{Timing of capture.}
+The prospective capture runs in the evening after the day's loads. A change in the latest session's volume between the load and the capture may be the vendor's consolidation of the day's trades rather than a correction; it is reported in its own class and not counted as a correction of a traded price.
+
+\paragraph{Gaps in the evidence.}
+The weekly full-history re-download did not complete between 8 November and 6 December 2026: it wrote one observation per database round trip and ran out of time. The defect was fixed on 7 December 2026. The daily prospective capture was not affected. Any result that uses the weekly scan reports this gap.
+
+\paragraph{Construct.}
+A ``real'' error is judged by people against the evidence available to them, and some rows will remain unknown. Every rate is reported with its number of unknowns. The reference price itself changes definition on 3 August 2026 (Section~\ref{sec:data}).
+
+\paragraph{External.}
+The study covers one free vendor and 81 stocks on one exchange over a short prospective window. The research universe is not free of survivorship bias.
+
+\paragraph{Statistical.}
+The block bootstrap assumes stationarity within blocks. The deflated Sharpe ratio assumes that the registered trials are the whole search; trials run before the registry existed are not in it. Small strata give wide intervals.
+
+\paragraph{Engineering.}
+Every component is tested on synthetic data and fixture files. Behaviour on real data is observed only through the scheduled and manual jobs.
+
+\section{Reproducibility and Data Availability}
+
+The code, every SQL migration and the test suite are in a public repository; every migration is idempotent and is applied twice in continuous integration. A derived dataset is archived on Zenodo (\href{https://doi.org/10.5281/zenodo.23495953}{doi:10.5281/zenodo.23495953}). Raw vendor prices are not redistributed; \pending{check the vendor's terms before releasing any raw values.} Each request's settings and response hash, the fingerprint of every backtest panel and every registered trial are stored in the database, so a reader can check which data produced each number.
+
+\section{Conclusion}
+
+\pending{Written after the results.}
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}
