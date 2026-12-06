@@ -62,10 +62,14 @@ def append(conn, items: list) -> dict:
             if not _exists(conn):
                 return {}
             out = {}
-            for p in items:
-                row = conn.execute(APPEND_SQL, p).fetchone()
-                if row:
-                    out[(p["ticker"], p["source"], row[1])] = row[0]
+            with conn.cursor() as cur:
+                cur.executemany(APPEND_SQL, items, returning=True)
+                for p in items:
+                    row = cur.fetchone()
+                    if row:
+                        out[(p["ticker"], p["source"], row[1])] = row[0]
+                    if not cur.nextset():
+                        break
             return out
     except Exception as exc:
         FAILURES[0] += 1
