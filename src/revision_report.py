@@ -9,6 +9,14 @@ AGE_BUCKETS = ((0, 7, "0-7 days"), (8, 30, "8-30 days"), (31, 90, "31-90 days"),
 LAG_BUCKETS = ((0, 1, "0-1 days"), (2, 3, "2-3 days"), (4, 7, "4-7 days"), (8, 30, "8-30 days"),
                (31, 10 ** 6, "over 30 days"))
 MAX_CHANGE_ROWS = 50
+PRICE_FIELDS = frozenset(("open", "high", "low", "close"))
+CATEGORIES = (
+    ("price_revision", "Open, high, low or close changed"),
+    ("volume_only", "Only volume changed"),
+    ("adjustment_only", "Only adj_close changed (re-adjustment for a corporate action)"),
+    ("adjustment_and_volume", "adj_close and volume changed, prices unchanged"),
+)
+COVERAGE_KINDS = ("new_in_feed", "missing_in_feed")
 
 COVERAGE_SQL = """
 SELECT run_id, ticker, sample, window_start, window_end, rows_compared, rows_differing, checked_at
@@ -70,6 +78,32 @@ def first_detections(captures):
     return list(first.values())
 
 
+def category(fields) -> str:
+    fields = set(fields)
+    if fields & PRICE_FIELDS:
+        return "price_revision"
+    if fields == {"volume"}:
+        return "volume_only"
+    if fields == {"adj_close"}:
+        return "adjustment_only"
+    return "adjustment_and_volume"
+
+
+def categorise(changes):
+    fields = defaultdict(set)
+    for c in changes:
+        fields[(c["ticker"], _day(c["price_date"]))].add(c.get("field"))
+    out = {key: 0 for key, _ in CATEGORIES}
+    for f in fields.values():
+        out[category(f)] += 1
+    return out
+
+
+def coverage_events(captures):
+    seen = {(c["ticker"], _day(c["price_date"]), c.get("kind")) for c in captures if c.get("kind") in COVERAGE_KINDS}
+    return {kind: sum(1 for x in seen if x[2] == kind) for kind in COVERAGE_KINDS}
+
+
 def age_denominators(coverage):
     out = defaultdict(float)
     for r in coverage:
@@ -120,7 +154,8 @@ def summarise(coverage, captures):
                           for t in sorted(set(by_ticker_checked) | set(by_ticker_changed))},
             "by_field": dict(by_field), "by_age": {k: len(v) for k, v in by_age.items()},
             "age_denominators": dict(age_denominators(coverage)), "lags": lags, "sizes": sizes,
-            "runs": len({r.get("run_id") for r in coverage})}
+            "runs": len({r.get("run_id") for r in coverage}), "by_category": categorise(changes),
+            "coverage_events": coverage_events(captures)}
 
 
 def _num(v, fmt="{:,.4f}"):
@@ -138,10 +173,20 @@ def render(coverage, captures):
             f"- Values rechecked (stock-days compared): {s['rechecked']:,}",
             f"- Stock-days with a changed value: {s['changed_stock_days']:,} "
             f"({_pct(s['changed_stock_days'], s['rechecked'])})",
-            f"- Individual field values changed: {s['changed_values']:,}", ""]
+            f"- Individual field values changed: {s['changed_values']:,}",
+            f"- Sessions that appeared in the feed after storage: {s['coverage_events']['new_in_feed']:,}; "
+            f"stored sessions missing from the feed: {s['coverage_events']['missing_in_feed']:,} "
+            "(coverage events, not counted as revisions)", ""]
     if not s["sizes"]:
         out += ["No revisions found yet: every rechecked value matched the stored value."]
         return "\n".join(out) + "\n"
+    out += ["### What kind of change", "",
+            "Each changed stock-day is counted once, in the first row that applies. Only the first row is a "
+            "correction of a traded price; adj_close re-adjustments follow from dividends and splits.", ""]
+    out += _table(["Kind", "Stock-days", "Rechecked", "Rate"],
+                  [(label, s["by_category"][key], s["rechecked"], _pct(s["by_category"][key], s["rechecked"]))
+                   for key, label in CATEGORIES])
+    out += [""]
     out += ["### Revision rate by ticker", ""]
     out += _table(["Ticker", "Changed stock-days", "Rechecked", "Rate"],
                   [(t, ch, ck, _pct(ch, ck)) for t, (ch, ck) in s["by_ticker"].items()])
