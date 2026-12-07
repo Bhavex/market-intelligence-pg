@@ -1,0 +1,273 @@
+\begin{thebibliography}{37}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Abedjan et~al.(2016)Abedjan, Chu, Deng, Fernandez, Ilyas, Ouzzani,
+  Papotti, Stonebraker, and Tang]{abedjan2016}
+Ziawasch Abedjan, Xu~Chu, Dong Deng, Raul~Castro Fernandez, Ihab~F. Ilyas,
+  Mourad Ouzzani, Paolo Papotti, Michael Stonebraker, and Nan Tang.
+\newblock Detecting data errors: Where are we and what needs to be done?
+\newblock \emph{Proceedings of the VLDB Endowment}, 9\penalty0 (12):\penalty0
+  993--1004, 2016.
+\newblock \doi{10.14778/2994509.2994518}.
+
+\bibitem[Arenas et~al.(1999)Arenas, Bertossi, and Chomicki]{arenas1999}
+Marcelo Arenas, Leopoldo Bertossi, and Jan Chomicki.
+\newblock Consistent query answers in inconsistent databases.
+\newblock In \emph{Proceedings of the 18th ACM SIGMOD-SIGACT-SIGART Symposium
+  on Principles of Database Systems (PODS)}, pages 68--79, 1999.
+\newblock \doi{10.1145/303976.303983}.
+
+\bibitem[Bailey and L{\'o}pez~de Prado(2012)]{bailey2012}
+David~H. Bailey and Marcos L{\'o}pez~de Prado.
+\newblock The sharpe ratio efficient frontier.
+\newblock \emph{The Journal of Risk}, 15\penalty0 (2):\penalty0 3--44, 2012.
+\newblock \doi{10.21314/jor.2012.255}.
+
+\bibitem[Bailey and L{\'o}pez~de Prado(2014)]{bailey2014dsr}
+David~H. Bailey and Marcos L{\'o}pez~de Prado.
+\newblock The deflated {Sharpe} ratio: Correcting for selection bias, backtest
+  overfitting, and non-normality.
+\newblock \emph{The Journal of Portfolio Management}, 40\penalty0 (5):\penalty0
+  94--107, 2014.
+\newblock \doi{10.3905/jpm.2014.40.5.094}.
+
+\bibitem[Bailey et~al.(2017)Bailey, Borwein, L{\'o}pez~de Prado, and
+  Zhu]{bailey2017pbo}
+David~H. Bailey, Jonathan~M. Borwein, Marcos L{\'o}pez~de Prado, and Qiji~Jim
+  Zhu.
+\newblock The probability of backtest overfitting.
+\newblock \emph{The Journal of Computational Finance}, 20\penalty0 (4), 2017.
+\newblock \doi{10.21314/jcf.2016.322}.
+
+\bibitem[Batini et~al.(2009)Batini, Cappiello, Francalanci, and
+  Maurino]{batini2009}
+Carlo Batini, Cinzia Cappiello, Chiara Francalanci, and Andrea Maurino.
+\newblock Methodologies for data quality assessment and improvement.
+\newblock \emph{ACM Computing Surveys}, 41\penalty0 (3):\penalty0 1--52, 2009.
+\newblock \doi{10.1145/1541880.1541883}.
+
+\bibitem[Brown et~al.(1992)Brown, Goetzmann, Ibbotson, and Ross]{brown1992}
+Stephen~J. Brown, William Goetzmann, Roger~G. Ibbotson, and Stephen~A. Ross.
+\newblock Survivorship bias in performance studies.
+\newblock \emph{Review of Financial Studies}, 5\penalty0 (4):\penalty0
+  553--580, 1992.
+\newblock \doi{10.1093/rfs/5.4.553}.
+
+\bibitem[Buneman et~al.(2001)Buneman, Khanna, and Tan]{buneman2001}
+Peter Buneman, Sanjeev Khanna, and Wang-Chiew Tan.
+\newblock Why and where: A characterization of data provenance.
+\newblock In \emph{Database Theory -- ICDT 2001, Lecture Notes in Computer
+  Science, vol. 1973}, pages 316--330, 2001.
+\newblock \doi{10.1007/3-540-44503-x_20}.
+
+\bibitem[Canina et~al.(1998)Canina, Michaely, Thaler, and Womack]{canina1998}
+Linda Canina, Roni Michaely, Richard Thaler, and Kent Womack.
+\newblock Caveat compounder: A warning about using the daily {CRSP}
+  equal-weighted index to compute long-run excess returns.
+\newblock \emph{The Journal of Finance}, 53\penalty0 (1):\penalty0 403--416,
+  1998.
+\newblock \doi{10.1111/0022-1082.165353}.
+
+\bibitem[Chu et~al.(2013)Chu, Ilyas, and Papotti]{chu2013}
+Xu~Chu, I.~F. Ilyas, and P.~Papotti.
+\newblock Holistic data cleaning: Putting violations into context.
+\newblock In \emph{Proceedings of the 29th IEEE International Conference on
+  Data Engineering (ICDE)}, pages 458--469, 2013.
+\newblock \doi{10.1109/ICDE.2013.6544847}.
+
+\bibitem[Cohen(1960)]{cohen1960}
+Jacob Cohen.
+\newblock A coefficient of agreement for nominal scales.
+\newblock \emph{Educational and Psychological Measurement}, 20\penalty0
+  (1):\penalty0 37--46, 1960.
+\newblock \doi{10.1177/001316446002000104}.
+
+\bibitem[Croushore and Stark(2001)]{croushore2001}
+Dean Croushore and Tom Stark.
+\newblock A real-time data set for macroeconomists.
+\newblock \emph{Journal of Econometrics}, 105\penalty0 (1):\penalty0 111--130,
+  2001.
+\newblock \doi{10.1016/s0304-4076(01)00072-0}.
+
+\bibitem[Green et~al.(2007)Green, Karvounarakis, and Tannen]{green2007}
+Todd~J. Green, Grigoris Karvounarakis, and Val Tannen.
+\newblock Provenance semirings.
+\newblock In \emph{Proceedings of the 26th ACM SIGMOD-SIGACT-SIGART Symposium
+  on Principles of Database Systems (PODS)}, pages 31--40, 2007.
+\newblock \doi{10.1145/1265530.1265535}.
+
+\bibitem[Hansen(2005)]{hansen2005}
+Peter~Reinhard Hansen.
+\newblock A test for superior predictive ability.
+\newblock \emph{Journal of Business \& Economic Statistics}, 23\penalty0
+  (4):\penalty0 365--380, 2005.
+\newblock \doi{10.1198/073500105000000063}.
+
+\bibitem[Harvey et~al.(2016)Harvey, Liu, and Zhu]{harvey2016}
+Campbell~R. Harvey, Yan Liu, and Heqing Zhu.
+\newblock \ldots and the cross-section of expected returns.
+\newblock \emph{Review of Financial Studies}, 29\penalty0 (1):\penalty0 5--68,
+  2016.
+\newblock \doi{10.1093/rfs/hhv059}.
+
+\bibitem[Hou et~al.(2020)Hou, Xue, and Zhang]{hou2020}
+Kewei Hou, Chen Xue, and Lu~Zhang.
+\newblock Replicating anomalies.
+\newblock \emph{The Review of Financial Studies}, 33\penalty0 (5):\penalty0
+  2019--2133, 2020.
+\newblock \doi{10.1093/rfs/hhy131}.
+
+\bibitem[Ilyas and Chu(2019)]{ilyas2019}
+Ihab~F. Ilyas and Xu~Chu.
+\newblock \emph{Data Cleaning}.
+\newblock ACM Books, 2019.
+\newblock \doi{10.1145/3310205}.
+
+\bibitem[Ince and Porter(2006)]{ince2006}
+Ozgur~S. Ince and R.~Burt Porter.
+\newblock Individual equity return data from {Thomson Datastream}: Handle with
+  care!
+\newblock \emph{Journal of Financial Research}, 29\penalty0 (4):\penalty0
+  463--479, 2006.
+\newblock \doi{10.1111/j.1475-6803.2006.00189.x}.
+
+\bibitem[Jensen and Snodgrass(1999)]{jensen1999}
+Christian~S. Jensen and Richard~T. Snodgrass.
+\newblock Temporal data management.
+\newblock \emph{IEEE Transactions on Knowledge and Data Engineering},
+  11\penalty0 (1):\penalty0 36--44, 1999.
+\newblock \doi{10.1109/69.755613}.
+
+\bibitem[Kulkarni and Michels(2012)]{kulkarni2012}
+Krishna Kulkarni and Jan-Eike Michels.
+\newblock Temporal features in {SQL:2011}.
+\newblock \emph{ACM SIGMOD Record}, 41\penalty0 (3):\penalty0 34--43, 2012.
+\newblock \doi{10.1145/2380776.2380786}.
+
+\bibitem[K{\"u}nsch(1989)]{kunsch1989}
+Hans~R. K{\"u}nsch.
+\newblock The jackknife and the bootstrap for general stationary observations.
+\newblock \emph{The Annals of Statistics}, 17\penalty0 (3):\penalty0
+  1217--1241, 1989.
+\newblock \doi{10.1214/aos/1176347265}.
+
+\bibitem[Ledoit and Wolf(2008)]{ledoit2008}
+Oliver Ledoit and Michael Wolf.
+\newblock Robust performance hypothesis testing with the sharpe ratio.
+\newblock \emph{Journal of Empirical Finance}, 15\penalty0 (5):\penalty0
+  850--859, 2008.
+\newblock \doi{10.1016/j.jempfin.2008.03.002}.
+
+\bibitem[Ljungqvist et~al.(2009)Ljungqvist, Malloy, and
+  Marston]{ljungqvist2009}
+Alexander Ljungqvist, Christopher Malloy, and Felicia Marston.
+\newblock Rewriting history.
+\newblock \emph{The Journal of Finance}, 64\penalty0 (4):\penalty0 1935--1960,
+  2009.
+\newblock \doi{10.1111/j.1540-6261.2009.01484.x}.
+
+\bibitem[Lo(2002)]{lo2002}
+Andrew~W. Lo.
+\newblock The statistics of sharpe ratios.
+\newblock \emph{Financial Analysts Journal}, 58\penalty0 (4):\penalty0 36--52,
+  2002.
+\newblock \doi{10.2469/faj.v58.n4.2453}.
+
+\bibitem[Lyle et~al.(2025)Lyle, Siano, and Yohn]{lyle2025}
+Matthew~R. Lyle, Federico Siano, and Teri~Lombardi Yohn.
+\newblock Re-adjusted financial statement data: Challenges and implications for
+  empirical research.
+\newblock SSRN working paper, 2025.
+
+\bibitem[Politis and Romano(1994)]{politis1994}
+Dimitris~N. Politis and Joseph~P. Romano.
+\newblock The stationary bootstrap.
+\newblock \emph{Journal of the American Statistical Association}, 89\penalty0
+  (428):\penalty0 1303--1313, 1994.
+\newblock \doi{10.1080/01621459.1994.10476870}.
+
+\bibitem[Polyzotis et~al.(2018)Polyzotis, Roy, Whang, and
+  Zinkevich]{polyzotis2018}
+Neoklis Polyzotis, Sudip Roy, Steven~Euijong Whang, and Martin Zinkevich.
+\newblock Data lifecycle challenges in production machine learning: A survey.
+\newblock \emph{ACM SIGMOD Record}, 47\penalty0 (2):\penalty0 17--28, 2018.
+\newblock \doi{10.1145/3299887.3299891}.
+
+\bibitem[Rekatsinas et~al.(2017)Rekatsinas, Chu, Ilyas, and
+  Ré]{rekatsinas2017}
+Theodoros Rekatsinas, Xu~Chu, Ihab~F. Ilyas, and Christopher Ré.
+\newblock {HoloClean}: Holistic data repairs with probabilistic inference.
+\newblock \emph{Proceedings of the VLDB Endowment}, 10\penalty0 (11):\penalty0
+  1190--1201, 2017.
+\newblock \doi{10.14778/3137628.3137631}.
+
+\bibitem[Rosenberg and Houglet(1974)]{rosenberg1974}
+Barr Rosenberg and Michel Houglet.
+\newblock Error rates in {CRSP} and {Compustat} data bases and their
+  implications.
+\newblock \emph{The Journal of Finance}, 29\penalty0 (4):\penalty0 1303--1310,
+  1974.
+\newblock \doi{10.1111/j.1540-6261.1974.tb03107.x}.
+
+\bibitem[Schelter et~al.(2018)Schelter, Lange, Schmidt, Celikel, Biessmann, and
+  Grafberger]{schelter2018}
+Sebastian Schelter, Dustin Lange, Philipp Schmidt, Meltem Celikel, Felix
+  Biessmann, and Andreas Grafberger.
+\newblock Automating large-scale data quality verification.
+\newblock \emph{Proceedings of the VLDB Endowment}, 11\penalty0 (12):\penalty0
+  1781--1794, 2018.
+\newblock \doi{10.14778/3229863.3229867}.
+
+\bibitem[{Securities and Exchange Board of India}(2026)]{sebi2026cas}
+{Securities and Exchange Board of India}.
+\newblock Introduction of closing auction session ({CAS}) in the equity cash
+  segment and certain modifications in the pre-open auction session.
+\newblock SEBI circular, January 2026, 2026.
+\newblock URL
+  \url{https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1768576287344.pdf}.
+
+\bibitem[Shumway(1997)]{shumway1997}
+Tyler Shumway.
+\newblock The delisting bias in {CRSP} data.
+\newblock \emph{The Journal of Finance}, 52\penalty0 (1):\penalty0 327--340,
+  1997.
+\newblock \doi{10.1111/j.1540-6261.1997.tb03818.x}.
+
+\bibitem[Snodgrass(1999)]{snodgrass1999}
+Richard~T. Snodgrass.
+\newblock \emph{Developing Time-Oriented Database Applications in {SQL}}.
+\newblock Morgan Kaufmann, 1999.
+
+\bibitem[Wang and Strong(1996)]{wang1996}
+Richard~Y. Wang and Diane~M. Strong.
+\newblock Beyond accuracy: What data quality means to data consumers.
+\newblock \emph{Journal of Management Information Systems}, 12\penalty0
+  (4):\penalty0 5--33, 1996.
+\newblock \doi{10.1080/07421222.1996.11518099}.
+
+\bibitem[White(2000)]{white2000}
+Halbert White.
+\newblock A reality check for data snooping.
+\newblock \emph{Econometrica}, 68\penalty0 (5):\penalty0 1097--1126, 2000.
+\newblock \doi{10.1111/1468-0262.00152}.
+
+\bibitem[Wilson(1927)]{wilson1927}
+Edwin~B. Wilson.
+\newblock Probable inference, the law of succession, and statistical inference.
+\newblock \emph{Journal of the American Statistical Association}, 22\penalty0
+  (158):\penalty0 209--212, 1927.
+\newblock \doi{10.1080/01621459.1927.10502953}.
+
+\bibitem[{yfinance contributors}(2026)]{yfinancerepair}
+{yfinance contributors}.
+\newblock Price repair.
+\newblock yfinance documentation, 2026.
+\newblock URL
+  \url{https://ranaroussi.github.io/yfinance/advanced/price_repair.html}.
+\newblock Accessed 7 December 2026.
+
+\end{thebibliography}
