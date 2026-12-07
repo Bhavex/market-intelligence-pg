@@ -10,6 +10,21 @@ SELECT ticker, trade_date, classification, yahoo_close, bhav_close, bhav_last, d
 FROM v_reconciliation_latest
 WHERE ticker IS NOT NULL AND classification NOT IN ('missing_in_yahoo', 'missing_in_bhavcopy')
 """
+HISTORY_SQL = """
+SELECT ticker, trade_date, classification, yahoo_close, bhav_close, reconciled_at
+FROM reconciliation_results r
+WHERE ticker IS NOT NULL AND classification NOT IN ('missing_in_yahoo', 'missing_in_bhavcopy')
+  AND EXISTS (SELECT 1 FROM reconciliation_results o
+              WHERE o.ticker = r.ticker AND o.trade_date = r.trade_date AND o.recon_id <> r.recon_id)
+ORDER BY ticker, trade_date, reconciled_at, recon_id
+"""
+SOURCE_SQL = """
+SELECT p.ticker, p.price_date AS trade_date, COALESCE(s.interval, 'unknown') AS stored_from
+FROM daily_prices p
+LEFT JOIN fetch_settings s ON s.settings_id = p.settings_id
+JOIN unnest(%(tickers)s::text[], %(dates)s::date[]) AS k(ticker, d) ON k.ticker = p.ticker AND k.d = p.price_date
+"""
+BASIS = "split_or_bonus_basis"
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -18,9 +33,14 @@ def binom_tail(k: int, n: int, p: float) -> float:
         return 1.0
     if p <= 0:
         return 0.0
-    if p >= 1:
+    if p >= 1 or n <= 0:
         return 1.0
-    return float(min(1.0, sum(math.comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k, n + 1))))
+    if k > n:
+        return 0.0
+    lp, lq, ln = math.log(p), math.log1p(-p), math.lgamma(n + 1)
+    logs = [ln - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq for i in range(k, n + 1)]
+    top = max(logs)
+    return float(min(1.0, math.exp(top) * math.fsum(math.exp(x - top) for x in logs)))
 
 
 def prepare(df: pd.DataFrame) -> pd.DataFrame:
@@ -34,6 +54,25 @@ def prepare(df: pd.DataFrame) -> pd.DataFrame:
     d["month"] = d["trade_date"].dt.strftime("%Y-%m")
     d["weekday"] = d["trade_date"].dt.day_name()
     return d
+
+
+def classification_changes(hist: pd.DataFrame) -> pd.DataFrame:
+    cols = ["ticker", "trade_date", "first_at", "first_class", "first_yahoo", "last_at", "last_class", "last_yahoo",
+            "bhav_close"]
+    if hist.empty:
+        return pd.DataFrame(columns=cols)
+    h = hist.copy()
+    h["trade_date"] = pd.to_datetime(h["trade_date"])
+    for c in ("yahoo_close", "bhav_close"):
+        h[c] = pd.to_numeric(h[c], errors="coerce")
+    g = h.groupby(["ticker", "trade_date"], sort=True)
+    first, last = g.head(1).set_index(["ticker", "trade_date"]), g.tail(1).set_index(["ticker", "trade_date"])
+    out = pd.DataFrame({"first_at": first["reconciled_at"], "first_class": first["classification"],
+                        "first_yahoo": first["yahoo_close"], "last_at": last["reconciled_at"],
+                        "last_class": last["classification"], "last_yahoo": last["yahoo_close"],
+                        "bhav_close": last["bhav_close"]})
+    out = out[out["first_class"] != out["last_class"]].reset_index()
+    return out[cols].sort_values(["trade_date", "ticker"]).reset_index(drop=True)
 
 
 def rate_table(d: pd.DataFrame, key: str, p: float) -> pd.DataFrame:
@@ -111,6 +150,30 @@ def markdown(a: dict, limit: int = 15) -> str:
     for r in a["rows"].head(limit * 2).itertuples():
         lines.append(f"| {r.trade_date.date()} | {r.ticker} | {r.classification} | {r.yahoo_close:,.2f} | "
                      f"{r.bhav_close:,.2f} | {r.bhav_last:,.2f} | {r.diff_rs:+,.2f} | {r.diff_pct:+.3f}% |")
+    other = a["rows"][a["rows"]["classification"] != BASIS]
+    lines += ["", f"#### Disagreements other than a split or bonus basis (all {len(other)})", ""]
+    if other.empty:
+        lines += ["- None."]
+    else:
+        src = a.get("stored_from") or {}
+        lines += ["| date | ticker | category | Yahoo | NSE close | NSE last | diff ₹ | diff % | stored from |",
+                  "|---|---|---|---|---|---|---|---|---|"]
+        for r in other.itertuples():
+            lines.append(f"| {r.trade_date.date()} | {r.ticker} | {r.classification} | {r.yahoo_close:,.2f} | "
+                         f"{r.bhav_close:,.2f} | {r.bhav_last:,.2f} | {r.diff_rs:+,.2f} | {r.diff_pct:+.3f}% | "
+                         f"{src.get((r.ticker, r.trade_date.date()), 'not checked')} |")
+    ch = a.get("changes")
+    if ch is not None:
+        lines += ["", f"#### Stock-days whose result changed between checks ({len(ch)})", ""]
+        if ch.empty:
+            lines += ["- None."]
+        else:
+            lines += ["| date | ticker | first check | first result | Yahoo then | latest check | latest result | "
+                      "Yahoo now | NSE close |", "|---|---|---|---|---|---|---|---|---|"]
+            for r in ch.itertuples():
+                lines.append(f"| {r.trade_date.date()} | {r.ticker} | {pd.Timestamp(r.first_at):%Y-%m-%d %H:%M} | "
+                             f"{r.first_class} | {r.first_yahoo:,.2f} | {pd.Timestamp(r.last_at):%Y-%m-%d %H:%M} | "
+                             f"{r.last_class} | {r.last_yahoo:,.2f} | {r.bhav_close:,.2f} |")
     return "\n".join(lines) + "\n"
 
 
@@ -124,7 +187,16 @@ def main(argv=None):
     with get_conn() as conn:
         cur = conn.execute(LOAD_SQL)
         df = pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
-    a = analyse(df)
+        cur = conn.execute(HISTORY_SQL)
+        hist = pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
+        a = analyse(df)
+        if a.get("pairs"):
+            a["changes"] = classification_changes(hist)
+            other = a["rows"][a["rows"]["classification"] != BASIS]
+            if not other.empty:
+                cur = conn.execute(SOURCE_SQL, {"tickers": list(other["ticker"]),
+                                                "dates": [d.date() for d in other["trade_date"]]})
+                a["stored_from"] = {(t, d): f for t, d, f in cur.fetchall()}
     text = markdown(a, args.limit)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
