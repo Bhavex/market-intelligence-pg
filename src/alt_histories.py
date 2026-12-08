@@ -264,6 +264,8 @@ def signal_table(px: pd.DataFrame, volume: pd.DataFrame | None) -> pd.DataFrame:
     else:
         v = volume.reindex_like(px).rename_axis(index="price_date", columns="ticker")
         p["volume"] = v.reset_index().melt(id_vars="price_date", var_name="ticker", value_name="volume")["volume"].to_numpy()
+    p["close"] = pd.to_numeric(p["close"], errors="coerce").astype(float)
+    p["volume"] = pd.to_numeric(p["volume"], errors="coerce").astype(float)
     p = p.sort_values(["ticker", "price_date"], kind="stable")
     p = p[p.groupby("ticker", sort=False)["close"].transform(lambda x: x.notna().cummax())].copy()
     for c in ("adj_close", "open", "high", "low"):
@@ -340,7 +342,7 @@ def _flip_rows(ev: Evidence, base: Evidence, start) -> list:
     a, b = ev.signals, base.signals
     if start is not None:
         a = a[a.index.get_level_values("price_date") >= start]
-    j = a.join(b[list(SIGNAL_ITEMS)], rsuffix="_base", how="inner")
+    j = a.join(b[list(SIGNAL_ITEMS)].add_suffix("_base"), how="inner")
     rows = []
     for item in SIGNAL_ITEMS:
         x, y = j[item], j[item + "_base"]

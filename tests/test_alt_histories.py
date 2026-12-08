@@ -254,6 +254,14 @@ class TestConclusions:
         pd.testing.assert_frame_equal(before.drop(columns="valid"), base.loc[tl_t].loc[: px.index[299]].drop(columns="valid"))
         assert got.loc[tl_t].loc[flag_day, "valid"]
 
+    def test_object_typed_prices_with_missing_values_are_accepted(self, panel):
+        px, _ = panel
+        messy = px.astype(object)
+        messy.iloc[5, 2] = None
+        messy.iloc[:, 3] = messy.iloc[:, 3].where(messy.index > messy.index[40], None)
+        out = A.signal_table(messy, None)
+        assert len(out) > 0 and set(out.index.get_level_values("ticker")) == set(px.columns)
+
     def test_default_bootstrap_draws_are_two_thousand(self):
         import inspect
         assert A.DEFAULT_BOOT_DRAWS == 2000
