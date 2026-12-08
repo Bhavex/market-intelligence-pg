@@ -178,28 +178,86 @@ class TestConclusions:
         c4 = [r for r in rows if r["conclusion"] == "C4"][0]
         assert c4["value"] == pytest.approx(1.0)
 
-    def test_a_big_error_on_a_signal_date_flips_a_pick(self, panel):
+    def test_a_big_error_on_a_signal_date_flips_anomaly_flags_for_that_stock_only(self, panel):
         px, sectors = panel
         base = A.collect(px, sectors, CFG)
         bad = px.copy()
         day, i = A._pos_after_warmup(px.index, CFG)[10]
-        top = sorted(base.picks["momentum"][day])[0]
-        bad.loc[day, top] = bad.loc[day, top] * 0.2
+        ticker = sorted(px.columns)[0]
+        bad.loc[day, ticker] = bad.loc[day, ticker] * 0.2
         ev = A.collect(bad, sectors, CFG)
         rows = {(r["conclusion"], r["item"]): r for r in A.conclusions(ev, base, None, 0, 21, 0)}
-        assert rows[("C3", "momentum")]["value"] > 0
-        assert ev.picks["momentum"][day] != base.picks["momentum"][day]
+        row = rows[("C3", "is_anomaly")]
+        assert row["value"] > 0 and int(row["detail"].split(" ")[0]) >= 2
+        differs = (ev.signals["is_anomaly"] != base.signals["is_anomaly"])
+        assert set(differs[differs].index.get_level_values("ticker")) == {ticker}
+        assert (day in differs[differs].index.get_level_values("price_date"))
 
-    def test_flip_rule_needs_the_interval_above_one_percent(self, panel):
+    def test_flip_rate_is_the_share_of_changed_cells_and_the_rule_needs_the_interval_above_one_percent(self, panel):
         px, sectors = panel
         base = A.collect(px, sectors, CFG)
         ev = A.collect(px, sectors, CFG)
-        days = list(ev.picks["momentum"])
-        for d in days[:3]:
-            ev.picks["momentum"][d] = frozenset({"other"})
-        row = [r for r in A.conclusions(ev, base, None, 0, 21, 0) if (r["conclusion"], r["item"]) == ("C3", "momentum")][0]
-        assert row["value"] == pytest.approx(3 / len(days))
+        ev.signals = base.signals.copy()
+        neutral = ev.signals.index[ev.signals["trend"] == "NEUTRAL"][:5]
+        ev.signals.loc[neutral, "trend"] = "UP"
+        row = [r for r in A.conclusions(ev, base, None, 0, 21, 0) if (r["conclusion"], r["item"]) == ("C3", "trend")][0]
+        n = int(row["detail"].split(" ")[2])
+        assert row["value"] == pytest.approx(5 / n) and row["n"] == n
         assert row["changed"] == (row["lo"] > A.FLIP_THRESHOLD)
+
+    def test_many_flips_make_the_rule_fire(self, panel):
+        px, sectors = panel
+        base = A.collect(px, sectors, CFG)
+        ev = A.collect(px, sectors, CFG)
+        ev.signals = base.signals.copy()
+        k = int(len(ev.signals) * 0.1)
+        ev.signals.loc[ev.signals.index[:k], "rsi_zone"] = 99.0
+        row = [r for r in A.conclusions(ev, base, None, 0, 21, 0) if (r["conclusion"], r["item"]) == ("C3", "rsi_zone")][0]
+        assert row["changed"] and row["lo"] > A.FLIP_THRESHOLD
+
+    def test_cells_whose_own_price_is_hidden_are_not_compared(self, panel):
+        px, sectors = panel
+        base = A.collect(px, sectors, CFG)
+        ev = A.collect(px, sectors, CFG)
+        ev.signals = base.signals.copy()
+        hide = ev.signals.index[:50]
+        ev.signals.loc[hide, "valid"] = False
+        ev.signals.loc[hide, "trend"] = "DOWN"
+        row = [r for r in A.conclusions(ev, base, None, 0, 21, 0) if (r["conclusion"], r["item"]) == ("C3", "trend")][0]
+        assert row["value"] == 0 and row["n"] == len(base.signals) - 50
+
+    def test_signals_of_one_stock_do_not_depend_on_the_others(self, panel):
+        px, _ = panel
+        t = px.columns[1]
+        whole = A.signal_table(px, None)
+        alone = A.signal_table(px[[t]], None)
+        left = whole.xs(t, level="ticker")
+        right = alone.xs(t, level="ticker")
+        pd.testing.assert_frame_equal(left, right)
+
+    def test_the_timeline_hides_a_price_only_from_the_moment_it_was_marked(self, panel):
+        px, _ = panel
+        tl_t = px.columns[0]
+        same_day, later = px.index[300], px.index[320]
+        flag_day = px.index[326]
+        states = pd.DataFrame({
+            "ticker": [tl_t, tl_t], "price_date": [same_day, later], "state": ["rejected", "suspect"],
+            "decided_at": [pd.Timestamp(same_day, tz="Asia/Kolkata") + pd.Timedelta(hours=20),
+                           pd.Timestamp(flag_day, tz="Asia/Kolkata") + pd.Timedelta(hours=9)]})
+        tl = B.QualityTimeline(states)
+        base = A.signal_table(px, None)
+        got = A.signal_evidence(px, None, tl)
+        assert not got.loc[(tl_t, same_day), "valid"] and got.loc[(tl_t, later), "valid"]
+        others = [c for c in px.columns if c != tl_t]
+        pd.testing.assert_frame_equal(got.loc[others].drop(columns="valid"), base.loc[others].drop(columns="valid"))
+        before = got.loc[tl_t].loc[: px.index[299]]
+        pd.testing.assert_frame_equal(before.drop(columns="valid"), base.loc[tl_t].loc[: px.index[299]].drop(columns="valid"))
+        assert got.loc[tl_t].loc[flag_day, "valid"]
+
+    def test_default_bootstrap_draws_are_two_thousand(self):
+        import inspect
+        assert A.DEFAULT_BOOT_DRAWS == 2000
+        assert inspect.signature(A.run).parameters["boot_draws"].default == 2000
 
     def test_a_sign_flip_in_excess_cagr_is_reported(self, panel):
         px, sectors = panel
@@ -247,6 +305,9 @@ class TestRun:
         assert (tmp_path / "alt_histories.csv").exists() and (tmp_path / "alt_histories.md").exists()
         sim = table[table["history"] == "f_simulated"]
         assert set(sim["window"]) == {"full"} and (sim["n"] == 4).all()
+        c3 = table[table["conclusion"] == "C3"]
+        assert set(c3["item"]) == set(A.SIGNAL_ITEMS)
+        assert "e_dated_membership" not in set(c3["history"]) and "d_quality_masked" in set(c3["history"])
         trials = registry.trials()
         assert len(trials) == out["summary"]["registered_trials"] > 0
         assert set(trials["source"]) == {A.SOURCE}
