@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 
 import backtest_rigour as R
+import fragility as F
 import reconcile
 import strategy_backtest as B
 
@@ -24,6 +25,8 @@ STRATEGIES = ("momentum", "sector_strength", "equal_weight_rebalanced")
 SOURCE = "alt_histories"
 FIRST_PRINT_LAG_DAYS = 5
 FLIP_THRESHOLD = 0.01
+SIGNAL_ITEMS = ("trend", "is_anomaly", "breakout_52w", "rsi_zone")
+DEFAULT_BOOT_DRAWS = 2000
 RANK_THRESHOLD = 0.8
 RESCALE_TOL = 0.005
 MIN_OBS = 20
@@ -72,6 +75,8 @@ class Inputs:
     timeline: B.QualityTimeline | None = None
     membership: B.Membership | None = None
     error_model: ErrorModel | None = None
+    volume: pd.DataFrame | None = None
+    replica_check: dict | None = None
 
 
 @dataclass
@@ -251,19 +256,71 @@ def spearman_rows(a: pd.DataFrame, b: pd.DataFrame) -> pd.Series:
     return pd.Series(out, dtype=float)
 
 
+def signal_table(px: pd.DataFrame, volume: pd.DataFrame | None) -> pd.DataFrame:
+    wide = px.rename_axis(index="price_date", columns="ticker")
+    p = wide.reset_index().melt(id_vars="price_date", var_name="ticker", value_name="close")
+    if volume is None:
+        p["volume"] = np.nan
+    else:
+        v = volume.reindex_like(px).rename_axis(index="price_date", columns="ticker")
+        p["volume"] = v.reset_index().melt(id_vars="price_date", var_name="ticker", value_name="volume")["volume"].to_numpy()
+    p["close"] = pd.to_numeric(p["close"], errors="coerce").astype(float)
+    p["volume"] = pd.to_numeric(p["volume"], errors="coerce").astype(float)
+    p = p.sort_values(["ticker", "price_date"], kind="stable")
+    p = p[p.groupby("ticker", sort=False)["close"].transform(lambda x: x.notna().cummax())].copy()
+    for c in ("adj_close", "open", "high", "low"):
+        p[c] = p["close"]
+    p["sector_name"] = ""
+    p["in_dashboard"] = True
+    p["cap_group"] = ""
+    f = F.features(p, use_raw_close=True)
+    s = F.day_signals(f, f["px"].to_numpy(), f["volume"].to_numpy())
+    out = pd.DataFrame({"ticker": f["ticker"].to_numpy(), "price_date": f["price_date"].to_numpy(), "trend": s["trend"],
+                        "is_anomaly": s["is_anomaly"], "breakout_52w": s["breakout_52w"],
+                        "rsi_zone": s["rsi_zone"].astype(float), "valid": True})
+    return out.set_index(["ticker", "price_date"])
+
+
+def signal_evidence(px: pd.DataFrame, volume: pd.DataFrame | None, timeline=None) -> pd.DataFrame:
+    full = signal_table(px, volume)
+    if timeline is None or not len(timeline):
+        return full
+    decided = timeline.states["decided_at"].dt.tz_convert("UTC").dt.tz_localize(None).to_numpy()
+    stamps = np.array([np.datetime64(timeline.decision_time(d).tz_convert("UTC").tz_localize(None)) for d in px.index])
+    known = np.searchsorted(decided, stamps, side="right")
+    for k in sorted(set(known.tolist()) - {0}):
+        days = px.index[known == k]
+        cells = [(t, d) for t, d in timeline.excluded_at(timeline.decision_time(days[0])) if t in px.columns and d in px.index]
+        if not cells:
+            continue
+        tickers = sorted({t for t, _ in cells})
+        masked = px[tickers].copy()
+        for t, d in cells:
+            masked.loc[d, t] = np.nan
+        sub = signal_table(masked, None if volume is None else volume[tickers])
+        sub = sub[sub.index.get_level_values("price_date").isin(days)]
+        hidden = pd.Series([pd.isna(masked.loc[d, t]) for t, d in sub.index], index=sub.index)
+        sub = sub.assign(valid=~hidden)
+        for c in (*SIGNAL_ITEMS, "valid"):
+            full.loc[sub.index, c] = sub[c].to_numpy()
+    return full
+
+
 @dataclass
 class Evidence:
     returns: pd.DataFrame
     picks: dict
     sector_mom: pd.DataFrame
+    signals: pd.DataFrame | None = None
 
 
-def collect(px, sectors, cfg, timeline=None, membership=None) -> Evidence:
+def collect(px, sectors, cfg, timeline=None, membership=None, volume=None, with_signals: bool = True) -> Evidence:
     res = B.run_all(px, sectors, cfg, timeline, membership)
     returns = pd.DataFrame({k: v.returns for k, v in res.items()})
     picks = pick_sets(px, sectors, cfg, timeline, membership)
     positions = [i for i in range(len(px.index)) if i >= max(cfg.warmup_days, cfg.sector_lookback)]
-    return Evidence(returns, picks, sector_momentum(px, sectors, cfg.sector_lookback, positions, timeline, membership))
+    signals = signal_evidence(px, volume, timeline) if with_signals else None
+    return Evidence(returns, picks, sector_momentum(px, sectors, cfg.sector_lookback, positions, timeline, membership), signals)
 
 
 def _sign(x) -> int:
@@ -277,6 +334,25 @@ def _ranking(returns: pd.DataFrame) -> tuple:
 
 def _slice(df, start):
     return df if start is None else df[df.index >= start]
+
+
+def _flip_rows(ev: Evidence, base: Evidence, start) -> list:
+    if ev.signals is None or base.signals is None:
+        return []
+    a, b = ev.signals, base.signals
+    if start is not None:
+        a = a[a.index.get_level_values("price_date") >= start]
+    j = a.join(b[list(SIGNAL_ITEMS)].add_suffix("_base"), how="inner")
+    rows = []
+    for item in SIGNAL_ITEMS:
+        x, y = j[item], j[item + "_base"]
+        comparable = j["valid"].astype(bool) & y.notna()
+        same = (x == y) | (x.isna() & y.isna())
+        k, n = int((comparable & ~same).sum()), int(comparable.sum())
+        p, lo, hi = wilson(k, n)
+        rows.append({"conclusion": "C3", "item": item, "baseline": 0.0, "value": p, "lo": lo, "hi": hi, "n": n,
+                     "changed": bool(n and lo > FLIP_THRESHOLD), "detail": f"{k} of {n} stock-days"})
+    return rows
 
 
 def conclusions(ev: Evidence, base: Evidence, start, boot_draws: int = 0, block: int = 21, seed: int = 0) -> list:
@@ -298,12 +374,7 @@ def conclusions(ev: Evidence, base: Evidence, start, boot_draws: int = 0, block:
         moved = sum(1 for a, b in zip(rank, ref_rank) if a != b)
         rows.append({"conclusion": "C2", "item": "sharpe_ranking", "baseline": 0.0, "value": float(moved), "lo": float("nan"),
                      "hi": float("nan"), "n": len(r), "changed": rank != ref_rank, "detail": " > ".join(rank)})
-    for s in ("momentum", "sector_strength"):
-        days = [d for d in ev.picks[s] if start is None or d >= start]
-        k = sum(1 for d in days if ev.picks[s][d] != base.picks[s].get(d))
-        p, lo, hi = wilson(k, len(days))
-        rows.append({"conclusion": "C3", "item": s, "baseline": 0.0, "value": p, "lo": lo, "hi": hi, "n": len(days),
-                     "changed": bool(len(days) and lo > FLIP_THRESHOLD), "detail": f"{k} of {len(days)} signal dates"})
+    rows += _flip_rows(ev, base, start)
     rho = spearman_rows(_slice(base.sector_mom, start), _slice(ev.sector_mom, start))
     if len(rho):
         lo = hi = float("nan")
@@ -366,7 +437,7 @@ def register(registry, run_tag, code_version, history: str, px: pd.DataFrame, cf
 
 
 def run(inputs: Inputs, cfg: B.BacktestConfig, out: Path | None, registry, sims: int = 200, seed: int = DEFAULT_SEED,
-        boot_draws: int = 1000, block: int = 21, holdout_years: float = 3.0, allow_holdout_look: bool = False,
+        boot_draws: int = DEFAULT_BOOT_DRAWS, block: int = 21, holdout_years: float = 3.0, allow_holdout_look: bool = False,
         run_tag: str | None = None) -> dict:
     if not allow_holdout_look:
         raise PermissionError("every window here includes dates inside the holdout; pass allow_holdout_look=True to log one look")
@@ -376,10 +447,11 @@ def run(inputs: Inputs, cfg: B.BacktestConfig, out: Path | None, registry, sims:
     cut = R.holdout_start(base_px.index, holdout_years)
     tag = run_tag or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     code_version = os.environ.get("GITHUB_SHA", "local")
-    base_ev = collect(base_px, sectors, cfg)
+    base_ev = collect(base_px, sectors, cfg, volume=inputs.volume)
     rows, registered = [], []
     for name, h in histories.items():
-        ev = base_ev if name == BASELINE else collect(h.px, sectors, cfg, h.timeline, h.membership)
+        ev = base_ev if name == BASELINE else collect(h.px, sectors, cfg, h.timeline, h.membership, inputs.volume,
+                                                        with_signals=name != "e_dated_membership")
         for window, start in window_starts(h).items():
             for row in conclusions(ev, base_ev, start, boot_draws, block, seed):
                 rows.append({"history": name, "window": window, "window_start": None if start is None else str(start.date()),
@@ -392,7 +464,7 @@ def run(inputs: Inputs, cfg: B.BacktestConfig, out: Path | None, registry, sims:
         runs = []
         for _ in range(sims):
             sim = simulate_errors(base_px, model, rng)
-            ev = collect(sim, sectors, cfg)
+            ev = collect(sim, sectors, cfg, volume=inputs.volume)
             runs.append([{**r, "window": "full"} for r in conclusions(ev, base_ev, None, 0, block, 0)])
         for row in _aggregate(runs):
             rows.append({"history": "f_simulated", "window_start": None, **row})
@@ -404,11 +476,11 @@ def run(inputs: Inputs, cfg: B.BacktestConfig, out: Path | None, registry, sims:
     summary = {"run_tag": tag, "code_version": code_version, "config": asdict(cfg), "seed": seed, "holdout_start": str(cut.date()),
                "baseline": BASELINE, "rules": {"C1": "sign of excess CAGR versus buy-and-hold differs from the baseline history",
                                                 "C2": "Sharpe ranking of the four strategies differs from the baseline history",
-                                                "C3": f"Wilson interval of the signal flip rate lies wholly above {FLIP_THRESHOLD:.0%}",
+                                                "C3": f"Wilson interval of a dashboard signal's flip rate lies wholly above {FLIP_THRESHOLD:.0%}",
                                                 "C4": f"mean daily Spearman of sector rankings below {RANK_THRESHOLD}"},
                "windows": {n: {w: None if s is None else str(s.date()) for w, s in window_starts(h).items()}
                            for n, h in histories.items()},
-               "simulation": sim_note, "registered_trials": len(registered)}
+               "signal_replica": inputs.replica_check, "simulation": sim_note, "registered_trials": len(registered)}
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         table.to_csv(out / "alt_histories.csv", index=False)
@@ -442,12 +514,30 @@ def _exists(src, name: str) -> bool:
     return bool(src.query("SELECT to_regclass(%s) IS NOT NULL AS ok", (f"public.{name}",))["ok"].iloc[0])
 
 
+def replica_check(src) -> dict:
+    p = src.query("""SELECT p.ticker, p.price_date, p.open::float8 AS open, p.high::float8 AS high, p.low::float8 AS low,
+                          p.close::float8 AS close, p.adj_close::float8 AS adj_close, p.volume::float8 AS volume,
+                          sec.sector_name, c.in_dashboard, c.cap_group
+                   FROM daily_prices p JOIN companies c ON c.ticker = p.ticker
+                   JOIN sectors sec ON sec.sector_id = c.sector_id
+                   WHERE c.in_dashboard ORDER BY p.ticker, p.price_date""")
+    s = src.query("""SELECT s.ticker, s.signal_date AS price_date, s.momentum_20d::float8 AS momentum_20d,
+                          s.rsi_14::float8 AS rsi_14, s.trend, s.is_anomaly, s.breakout_52w, s.strong_breakout,
+                          s.volume_zscore_20d::float8 AS volume_zscore_20d
+                   FROM signals s JOIN companies c ON c.ticker = s.ticker WHERE c.in_dashboard""")
+    p["price_date"] = pd.to_datetime(p["price_date"])
+    s["price_date"] = pd.to_datetime(s["price_date"])
+    return F.validate(F.features(p), s)
+
+
 def load_inputs(src, universe: str = "dashboard_25") -> Inputs:
-    daily = src.query("""SELECT price_date, ticker, sector_name, close::float8 AS close, adj_close::float8 AS adj_close
+    daily = src.query("""SELECT price_date, ticker, sector_name, close::float8 AS close, adj_close::float8 AS adj_close,
+                                volume::float8 AS volume
                          FROM v_company_daily ORDER BY price_date, ticker""")
     daily["price_date"] = pd.to_datetime(daily["price_date"])
     close = daily.pivot(index="price_date", columns="ticker", values="close").sort_index().astype(float)
     adj = daily.pivot(index="price_date", columns="ticker", values="adj_close").sort_index().astype(float)
+    volume = daily.pivot(index="price_date", columns="ticker", values="volume").sort_index().astype(float)
     sectors = daily.drop_duplicates("ticker").set_index("ticker")["sector_name"].to_dict()
     parts = []
     if _exists(src, "price_observations"):
@@ -474,7 +564,8 @@ def load_inputs(src, universe: str = "dashboard_25") -> Inputs:
     if _exists(src, "reconciliation_results"):
         recon = src.query("""SELECT classification, diff_bp::float8 AS diff_bp FROM v_reconciliation_latest""")
     return Inputs(close, adj, sectors, first, official, B.load_quality_timeline(src), B.load_membership(src, universe),
-                  ErrorModel.from_reconciliation(recon) if recon is not None and len(recon) else None)
+                  ErrorModel.from_reconciliation(recon) if recon is not None and len(recon) else None, volume,
+                  replica_check(src))
 
 
 def main():
@@ -482,7 +573,7 @@ def main():
     ap.add_argument("--out", type=Path, default=ROOT / "results" / "alt_histories")
     ap.add_argument("--sims", type=int, default=200)
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    ap.add_argument("--bootstrap-draws", type=int, default=1000)
+    ap.add_argument("--bootstrap-draws", type=int, default=DEFAULT_BOOT_DRAWS)
     ap.add_argument("--block", type=int, default=21)
     ap.add_argument("--holdout-years", type=float, default=3.0)
     ap.add_argument("--registry", choices=["auto", "db", "csv", "none"], default="auto")
