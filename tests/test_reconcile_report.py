@@ -1,3 +1,4 @@
+import math
 from datetime import date, timedelta
 
 import pandas as pd
@@ -28,6 +29,21 @@ def test_binomial_tail_by_hand():
     assert RR.binom_tail(1, 2, 0.5) == pytest.approx(0.75)
 
 
+@pytest.mark.parametrize("k,n,p", [(40, 1620, 0.02), (3, 81, 0.02), (60, 2000, 0.04)])
+def test_binomial_tail_matches_exact_arithmetic_for_large_samples(k, n, p):
+    from fractions import Fraction
+    q = Fraction(p).limit_denominator(10 ** 9)
+    exact = sum(Fraction(math.comb(n, i)) * q ** i * (1 - q) ** (n - i) for i in range(k, n + 1))
+    assert RR.binom_tail(k, n, float(q)) == pytest.approx(float(exact), rel=1e-9)
+
+
+def test_binomial_tail_edges():
+    assert RR.binom_tail(6, 5, 0.5) == 0.0
+    assert RR.binom_tail(3, 0, 0.5) == 1.0
+    assert 0.0 < RR.binom_tail(900, 20250, 0.04) < 1.0
+    assert RR.binom_tail(810, 20250, 0.04) > RR.binom_tail(900, 20250, 0.04)
+
+
 def test_rates_sizes_and_clustering():
     df, days = frame()
     a = RR.analyse(df)
@@ -51,3 +67,39 @@ def test_markdown_has_every_section():
         assert heading in md
     assert "ticker A.NS: 10 of" in md and "+1.00" in md and "-2.000%" in md
     assert "No stored" in RR.markdown(RR.analyse(df.head(0)))
+
+
+def history_frame():
+    t0, t1 = pd.Timestamp("2026-11-04 15:00", tz="UTC"), pd.Timestamp("2026-12-06 22:10", tz="UTC")
+    return pd.DataFrame([
+        {"ticker": "A.NS", "trade_date": date(2026, 11, 3), "classification": "last_traded_not_close",
+         "yahoo_close": 101.0, "bhav_close": 100.0, "reconciled_at": t0},
+        {"ticker": "A.NS", "trade_date": date(2026, 11, 3), "classification": "match",
+         "yahoo_close": 100.0, "bhav_close": 100.0, "reconciled_at": t1},
+        {"ticker": "B.NS", "trade_date": date(2026, 11, 3), "classification": "match",
+         "yahoo_close": 50.0, "bhav_close": 50.0, "reconciled_at": t0},
+        {"ticker": "B.NS", "trade_date": date(2026, 11, 3), "classification": "match",
+         "yahoo_close": 50.0, "bhav_close": 50.0, "reconciled_at": t1}])
+
+
+def test_classification_changes_keep_only_stock_days_whose_result_moved():
+    ch = RR.classification_changes(history_frame())
+    assert list(ch["ticker"]) == ["A.NS"]
+    r = ch.iloc[0]
+    assert (r.first_class, r.last_class, r.first_yahoo, r.last_yahoo) == ("last_traded_not_close", "match", 101.0, 100.0)
+    assert RR.classification_changes(history_frame().iloc[0:0]).empty
+
+
+def test_report_lists_non_basis_disagreements_and_changes():
+    df, _ = frame()
+    a = RR.analyse(df)
+    a["changes"] = RR.classification_changes(history_frame())
+    text = RR.markdown(a)
+    other = a["rows"][a["rows"]["classification"] != RR.BASIS]
+    assert f"#### Disagreements other than a split or bonus basis (all {len(other)})" in text
+    assert "#### Stock-days whose result changed between checks (1)" in text
+    assert "| 2026-11-03 | A.NS | 2026-11-04 15:00 | last_traded_not_close | 101.00 |" in text
+    assert "| stored from |" in text and "| not checked |" in text
+    r = other.iloc[0]
+    a["stored_from"] = {(r["ticker"], r["trade_date"].date()): "1h"}
+    assert f"| {r['diff_pct']:+.3f}% | 1h |" in RR.markdown(a)

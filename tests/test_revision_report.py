@@ -32,6 +32,29 @@ def test_counts_use_first_detection_and_ignore_non_value_kinds():
     assert s["by_field"] == {"close": 1, "volume": 1, "adj_close": 1}
 
 
+def test_changed_stock_days_are_split_by_kind():
+    s = R.summarise(*load("with_changes.json"))
+    assert s["by_category"] == {"price_revision": 1, "volume_only": 0, "adjustment_only": 1,
+                                "adjustment_and_volume": 0}
+    assert s["coverage_events"] == {"new_in_feed": 0, "missing_in_feed": 1}
+    assert sum(s["by_category"].values()) == s["changed_stock_days"]
+
+
+@pytest.mark.parametrize("fields,expected", [
+    ({"close", "volume"}, "price_revision"), ({"high", "adj_close"}, "price_revision"),
+    ({"volume"}, "volume_only"), ({"adj_close"}, "adjustment_only"),
+    ({"adj_close", "volume"}, "adjustment_and_volume")])
+def test_category_precedence(fields, expected):
+    assert R.category(fields) == expected
+
+
+def test_render_shows_kind_table_and_coverage_events():
+    text = R.render(*load("with_changes.json"))
+    assert "### What kind of change" in text
+    assert "| Open, high, low or close changed | 1 | 40 | 2.50% |" in text
+    assert "stored sessions missing from the feed: 1" in text
+
+
 def test_lag_and_age():
     s = R.summarise(*load("with_changes.json"))
     assert sorted(s["lags"]) == [2, 2, 585]

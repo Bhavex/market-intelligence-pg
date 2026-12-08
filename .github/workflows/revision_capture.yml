@@ -40,4 +40,14 @@ jobs:
         run: python src/revision_capture.py --recent "$RECENT" --rotating-months "$ROTATING"
       - name: Write revision report to job summary
         if: always()
-        run: python src/revision_report.py --output "$GITHUB_STEP_SUMMARY"
+        run: |
+          python src/revision_report.py --output revision_report.md
+          cat revision_report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the report as a downloadable file
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: revision-report
+          path: revision_report.md
+          if-no-files-found: warn
+          retention-days: 90

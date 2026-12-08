@@ -50,7 +50,7 @@ jobs:
           else python src/reconcile.py --days "$DAYS" $FORCE; fi
       - name: Analyse every stored reconciliation result
         if: always()
-        run: python src/reconcile_report.py --out reconcile_output >> "$GITHUB_STEP_SUMMARY"
+        run: set -o pipefail; python src/reconcile_report.py --out reconcile_output | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

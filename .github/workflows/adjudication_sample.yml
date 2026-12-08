@@ -1,0 +1,58 @@
+name: Adjudication sample
+
+on:
+  workflow_dispatch:
+    inputs:
+      flagged:
+        description: "Flagged rows to sample"
+        default: "200"
+      unflagged:
+        description: "Unflagged rows to sample"
+        default: "200"
+      seed:
+        description: "Random seed (record it in the paper)"
+        default: "20261207"
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Draw the sample and write one sheet per labeller
+        run: |
+          python scripts/adjudication_sample.py --out adjudication --flagged "${{ github.event.inputs.flagged }}" \
+            --unflagged "${{ github.event.inputs.unflagged }}" --seed "${{ github.event.inputs.seed }}" --labellers A,B
+          wc -l adjudication/*.csv
+      - name: Labeller A sheet (Bhavishya)
+        uses: actions/upload-artifact@v7
+        with:
+          name: labels-A
+          path: |
+            adjudication/labels_A.csv
+            adjudication/INSTRUCTIONS.md
+          retention-days: 90
+      - name: Labeller B sheet (Adya)
+        uses: actions/upload-artifact@v7
+        with:
+          name: labels-B
+          path: |
+            adjudication/labels_B.csv
+            adjudication/INSTRUCTIONS.md
+          retention-days: 90
+      - name: Key (do not open until both sheets are labelled)
+        uses: actions/upload-artifact@v7
+        with:
+          name: adjudication-key-DO-NOT-OPEN
+          path: adjudication/adjudication_key.csv
+          retention-days: 90
