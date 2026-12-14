@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-06",
+  "generated": "2026-12-14",
   "server_version": "17.12",
   "runs": 7,
   "measurements": [
@@ -10,29 +10,29 @@
         "SET LOCAL enable_bitmapscan = off",
         "SET LOCAL enable_indexonlyscan = off"
       ],
-      "warmup_ms": 72.016,
+      "warmup_ms": 43.342,
       "runs_ms": [
-        15.256,
-        15.863,
-        20.424,
-        15.705,
-        19.056,
-        16.417,
-        37.108
+        35.441,
+        21.213,
+        21.778,
+        21.644,
+        25.415,
+        21.222,
+        21.393
       ]
     },
     {
       "sql": "SELECT price_date, close FROM daily_prices WHERE ticker = 'INFY.NS' AND price_date >= CURRENT_DATE - 365",
       "setup": [],
-      "warmup_ms": 2.318,
+      "warmup_ms": 10.755,
       "runs_ms": [
-        0.149,
-        0.149,
-        0.149,
-        0.157,
-        0.141,
-        0.145,
-        0.133
+        0.196,
+        0.173,
+        0.175,
+        0.187,
+        0.182,
+        0.194,
+        0.18
       ]
     },
     {
@@ -42,57 +42,57 @@
         "SET LOCAL enable_bitmapscan = off",
         "SET LOCAL enable_indexonlyscan = off"
       ],
-      "warmup_ms": 96.677,
+      "warmup_ms": 104.055,
       "runs_ms": [
-        41.557,
-        39.789,
-        45.162,
-        41.471,
-        38.772,
-        40.402,
-        39.112
+        41.169,
+        41.665,
+        41.586,
+        40.91,
+        39.379,
+        41.949,
+        44.612
       ]
     },
     {
       "sql": "SELECT ticker, signal_date, anomaly_reason FROM signals WHERE is_anomaly AND signal_date >= CURRENT_DATE - 90",
       "setup": [],
-      "warmup_ms": 4.36,
+      "warmup_ms": 3.653,
       "runs_ms": [
-        0.42,
-        0.44,
-        0.438,
-        0.424,
-        0.449,
-        0.419,
-        0.443
+        0.277,
+        0.312,
+        0.314,
+        0.316,
+        0.283,
+        0.287,
+        0.293
       ]
     },
     {
       "sql": "SELECT * FROM v_sector_daily WHERE price_date >= CURRENT_DATE - 365",
       "setup": [],
-      "warmup_ms": 167.954,
+      "warmup_ms": 166.915,
       "runs_ms": [
-        129.471,
-        132.325,
-        129.431,
-        134.183,
-        132.487,
-        135.495,
-        132.613
+        148.986,
+        139.3,
+        141.027,
+        155.149,
+        148.727,
+        138.783,
+        145.677
       ]
     },
     {
       "sql": "SELECT * FROM mv_sector_daily WHERE price_date >= CURRENT_DATE - 365",
       "setup": [],
-      "warmup_ms": 7.995,
+      "warmup_ms": 8.315,
       "runs_ms": [
-        0.257,
-        0.276,
-        0.254,
-        0.245,
-        0.275,
-        0.245,
-        0.262
+        0.281,
+        0.282,
+        0.341,
+        0.307,
+        0.277,
+        0.295,
+        0.281
       ]
     },
     {
@@ -102,15 +102,15 @@
         "SET LOCAL enable_bitmapscan = off",
         "SET LOCAL enable_indexonlyscan = off"
       ],
-      "warmup_ms": 19.178,
+      "warmup_ms": 25.843,
       "runs_ms": [
-        19.174,
-        18.619,
-        19.458,
-        19.89,
-        18.767,
-        18.557,
-        18.803
+        31.884,
+        26.443,
+        25.417,
+        24.928,
+        25.399,
+        24.365,
+        27.04
       ]
     },
     {
@@ -120,29 +120,29 @@
         "SET LOCAL enable_bitmapscan = off",
         "SET LOCAL enable_indexonlyscan = off"
       ],
-      "warmup_ms": 4.827,
+      "warmup_ms": 5.325,
       "runs_ms": [
-        4.751,
-        4.755,
-        5.346,
-        5.002,
-        4.81,
-        4.792,
-        4.775
+        4.803,
+        4.972,
+        4.774,
+        5.03,
+        4.806,
+        4.774,
+        4.786
       ]
     },
     {
       "sql": "SELECT refresh_signals(CURRENT_DATE - 30)",
       "setup": [],
-      "warmup_ms": 6311.278,
+      "warmup_ms": 6654.678,
       "runs_ms": [
-        4849.539,
-        4685.917,
-        4752.292,
-        4729.432,
-        4753.417,
-        4743.763,
-        4697.284
+        5082.471,
+        5042.461,
+        4728.607,
+        4782.346,
+        4801.125,
+        4754.131,
+        4729.425
       ]
     }
   ]

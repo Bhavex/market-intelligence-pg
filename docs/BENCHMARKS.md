@@ -1,13 +1,13 @@
 # Query performance benchmarks
 
-_Generated automatically by `src/benchmark.py` on 06 Dec 2026 (PostgreSQL 17.12 on Neon, free tier). Median of 7 runs after a warm-up; every run is wrapped in a rolled-back transaction._
+_Generated automatically by `src/benchmark.py` on 14 Dec 2026 (PostgreSQL 17.12 on Neon, free tier). Median of 7 runs after a warm-up; every run is wrapped in a rolled-back transaction._
 
 | Test | Before | After | Speed-up |
 |---|---|---|---|
-| B-tree index: one stock, last 12 months | Forced sequential scan: 16.42 ms | Primary-key index: 0.15 ms | **110.2×** |
-| Partial index: anomalies, last 90 days | Forced sequential scan: 40.40 ms | idx_signals_anomaly (partial): 0.44 ms | **92.2×** |
-| Materialized view: sector stats, last 12 months | Plain view (aggregates every time): 132.49 ms | Materialized view (precomputed): 0.26 ms | **515.5×** |
-| Partitioning: one year, average close per stock | Normal table (scans all years): 18.80 ms | Year-partitioned table (pruned to 1 of 13 partitions): 4.79 ms | **3.9×** |
+| B-tree index: one stock, last 12 months | Forced sequential scan: 21.64 ms | Primary-key index: 0.18 ms | **118.9×** |
+| Partial index: anomalies, last 90 days | Forced sequential scan: 41.59 ms | idx_signals_anomaly (partial): 0.29 ms | **141.9×** |
+| Materialized view: sector stats, last 12 months | Plain view (aggregates every time): 145.68 ms | Materialized view (precomputed): 0.28 ms | **516.6×** |
+| Partitioning: one year, average close per stock | Normal table (scans all years): 25.42 ms | Year-partitioned table (pruned to 1 of 13 partitions): 4.80 ms | **5.3×** |
 
 ## Query plans used
 
@@ -29,44 +29,44 @@ _Generated automatically by `src/benchmark.py` on 06 Dec 2026 (PostgreSQL 17.12 
 
 ## Signal engine
 
-`refresh_signals()` recomputes 30 days of signals for all stocks in **4744 ms** (window functions over ~400 days of look-back per stock).
+`refresh_signals()` recomputes 30 days of signals for all stocks in **4782 ms** (window functions over ~400 days of look-back per stock).
 
 ## Table sizes
 
 | Table | Rows (approx.) | Size on disk |
 |---|---|---|
-| `price_versions` | 234,787 | 95 MB |
-| `signals` | 214,381 | 77 MB |
-| `price_observations` | 112,286 | 41 MB |
-| `daily_prices` | 214,381 | 36 MB |
-| `quality_states` | 89,295 | 22 MB |
-| `reference_prices` | 44,764 | 10 MB |
-| `fetch_log` | 12,960 | 9168 kB |
-| `audit_log` | 9,395 | 7272 kB |
-| `alt_feed_prices` | 14,656 | 2752 kB |
-| `mv_sector_daily` | 14,722 | 2584 kB |
-| `price_selection` | 6,258 | 1800 kB |
-| `revision_captures` | 5,284 | 1288 kB |
-| `revision_capture_coverage` | 3,402 | 528 kB |
-| `pipeline_runs` | 538 | 256 kB |
-| `reconciliation_results` | 405 | 232 kB |
-| `fragility_results` | 827 | 200 kB |
-| `run_lease_log` | 589 | 168 kB |
-| `reference_fetch_log` | 566 | 160 kB |
-| `fundamentals` | 673 | 152 kB |
+| `price_observations` | 331,595 | 120 MB |
+| `price_versions` | 261,880 | 108 MB |
+| `quality_states` | 431,671 | 104 MB |
+| `signals` | 214,786 | 79 MB |
+| `daily_prices` | 214,786 | 39 MB |
+| `fetch_log` | 16,130 | 11 MB |
+| `reference_prices` | 45,569 | 10 MB |
+| `audit_log` | 12,799 | 10152 kB |
+| `price_selection` | 33,351 | 9352 kB |
+| `reconciliation_results` | 20,089 | 7120 kB |
+| `mv_sector_daily` | 14,747 | 2936 kB |
+| `alt_feed_prices` | 15,292 | 2848 kB |
+| `revision_captures` | 5,493 | 1344 kB |
+| `revision_capture_coverage` | 4,212 | 664 kB |
+| `pipeline_runs` | 621 | 312 kB |
+| `fragility_results` | 1,089 | 248 kB |
+| `run_lease_log` | 757 | 192 kB |
+| `fundamentals` | 754 | 168 kB |
+| `reference_fetch_log` | 576 | 160 kB |
 | `model_runs` | 122 | 136 kB |
 | `companies` | 82 | 104 kB |
-| `instrument_symbols` | 163 | 80 kB |
+| `backtest_sensitivity` | 210 | 88 kB |
 | `sectors` | 22 | 80 kB |
-| `backtest_sensitivity` | 170 | 80 kB |
+| `instrument_symbols` | 163 | 80 kB |
 | `universe_membership` | 82 | 72 kB |
+| `fragility_runs` | 9 | 64 kB |
 | `run_leases` | 1 | 56 kB |
 | `fetch_settings` | 2 | 48 kB |
-| `instruments` | 82 | 40 kB |
 | `states` | 7 | 40 kB |
 | `cities` | 9 | 40 kB |
+| `instruments` | 82 | 40 kB |
 | `schema_migrations` | 24 | 32 kB |
-| `fragility_runs` | 7 | 32 kB |
 | `market_holidays` | 16 | 32 kB |
 | `rejected_prices` | 0 | 32 kB |
 | `ml_calls` | 0 | 32 kB |
