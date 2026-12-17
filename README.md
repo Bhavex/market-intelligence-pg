@@ -33,6 +33,10 @@ project at VIT Vellore.
 - **Honest backtest on real Neon data (May 2015 – Nov 2026):** after 11.2 bp NSE costs, momentum returns **9.6%** a
   year and sector rotation **10.2%**, against **12.5%** for equal-weight buy-and-hold (Sharpe 0.60 and 0.59 vs 0.89).
   Neither signal beats the benchmark ([BACKTEST.md](docs/BACKTEST.md)).
+- **Machine learning, reported honestly:** KNN and XGBoost on 81 stocks with leakage checks, an embargo and a
+  held-out 2024–2026 test. Return direction is close to a coin flip (50.7%), with a small edge only when the models
+  abstain ("No-Call"). Next-week volatility is genuinely predictable: 60% on every call (a simple baseline gets about 58%),
+  **83% on the 5% most confident calls**, and above the baseline in 11 of 14 walk-forward folds ([Machine learning](#machine-learning)).
 - **Point-in-time research foundations:** a fetch ledger, append-only price observations with an as-of query,
   timestamped quality states instead of future-dependent cleaning, dated universe membership, and NSE bhavcopy
   reconciliation in both file formats ([DATA_LINEAGE.md](docs/DATA_LINEAGE.md), [RESEARCH_PLAN.md](docs/RESEARCH_PLAN.md)).
@@ -53,7 +57,7 @@ project at VIT Vellore.
 > **Scope.** End-of-day data, not a real-time feed. Educational analytics, not investment advice.
 
 ## Contents
-[Architecture](#architecture) · [Dashboard](#dashboard) · [REST API](#rest-api) · [Backtest](#backtest) ·
+[Architecture](#architecture) · [Dashboard](#dashboard) · [REST API](#rest-api) · [Backtest](#backtest) · [Machine learning](#machine-learning) ·
 [Performance](#query-performance) · [Data model](#data-model) · [Stock universe](#stock-universe) · [Setup](#setup) ·
 [Docker](#run-it-with-docker) · [Pipeline behaviour](#pipeline-behaviour) · [Data quality](#data-quality) ·
 [Signals](#signals) · [Reporting views](#reporting-views-power-bi--excel) · [Testing](#testing) ·
@@ -173,6 +177,44 @@ before costs; after costs CAGR moves by at most 0.02 pp a year. `--rigour` adds:
 - a deflated Sharpe probability over every trial in `backtest_trials`.
 
 The **Signal backtest (real data)** workflow runs all of this.
+
+## Machine learning
+
+`src/ml_features.py`, `src/ml_train.py` and `src/ml_evaluate.py` train **KNN** and **XGBoost** classifiers on 17
+technical and relative-strength features for all 81 stocks, and test whether they beat simple baselines.
+
+- **No look-ahead:** features use past data only (`python src/ml_features.py --check` verifies it), and the last
+  sessions of train and validation are dropped (embargo) so no label overlaps the next period.
+- **One honest test:** train 2015–2022, choose hyper-parameters on 2023, then score once on the untouched
+  2024 – Nov 2026 period (about 55,000 stock-days). A walk-forward test retrains every 6 months from 2020.
+- **Selective prediction ("No-Call"):** the system may stay silent. It calls only its most confident cases, or only
+  when both models agree, and reports accuracy at each coverage level with its standard error.
+
+| Target (81 stocks, test 2024–2026) | XGBoost, every call | Both models agree, top 5% most confident | Walk-forward folds above baseline (XGBoost) |
+|---|---:|---:|---:|
+| Next-day direction | 50.7% | 54.9% | 3 / 14 |
+| Beats sector median, next 5 sessions | 50.7% | 54.4% | 7 / 14 |
+| Beats sector median, next 20 sessions | 50.3% | 51.8% | 8 / 14 |
+| **Volatility above sector median, next 5 sessions** | **60.1%** | **81.2%** (XGBoost alone: 82.7%) | **11 / 14** |
+
+**What this shows.** Predicting returns on every stock every day is a coin flip, as expected for liquid large caps.
+Abstaining helps: the most confident return calls reach about 54–55%, several standard errors above chance, but the
+edge is thin after costs and fades in 2026, so it is a research result, not a trading signal. Volatility is different:
+a simple baseline already gets about 58% (volatility persists), but the models add to it on their most confident
+calls and in 11 of 14 walk-forward folds, so it is the most predictable target and the most useful one for risk-aware tools.
+
+Full tables (coverage curves, net basis points per call, stability by year, every walk-forward fold, feature
+importance): [docs/ML_SELECTIVE_direction.md](docs/ML_SELECTIVE_direction.md),
+[sector5](docs/ML_SELECTIVE_sector5.md), [sector20](docs/ML_SELECTIVE_sector20.md),
+[vol5](docs/ML_SELECTIVE_vol5.md) and [docs/ML_RESULTS_sector5.md](docs/ML_RESULTS_sector5.md).
+
+```bash
+python src/ml_train.py --target sector5      # hold-out results
+python src/ml_evaluate.py --all --target vol5 # selective prediction and walk-forward
+```
+
+**Next:** a sealed forecast ledger (each day's predictions hashed and committed before the outcome is known) and a
+model drift monitor.
 
 ## Query performance
 
